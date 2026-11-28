@@ -75,10 +75,11 @@ export default function Home() {
   }, []);
 
   // 3. Fetch Mess Summary
+  const activeMessId = activeMess?.id;
   const fetchSummary = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!activeMessId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/summary`);
+      const res = await fetch(`/api/v1/messes/${activeMessId}/summary`);
       if (res.ok) {
         const data = await res.json();
         if (data.data) {
@@ -89,7 +90,7 @@ export default function Home() {
     } catch (err) {
       console.error('Failed to fetch mess summary:', err);
     }
-  }, [activeMess?.id]);
+  }, [activeMessId]);
 
   // Initial load
   useEffect(() => {
@@ -109,10 +110,15 @@ export default function Home() {
 
   // Summary refetch on activeMess change or refreshKey increment
   useEffect(() => {
-    if (activeMess?.id) {
-      fetchSummary();
-    }
-  }, [activeMess?.id, refreshKey, fetchSummary]);
+    if (!activeMessId) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) fetchSummary();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMessId, refreshKey, fetchSummary]);
 
   // Handle successful login
   const handleAuthSuccess = async (loggedInUser) => {

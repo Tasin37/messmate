@@ -66,78 +66,87 @@ export default function MoreMenu({ activeMess, period, user, onRefresh, onSignOu
     () => typeof window !== 'undefined' && document.documentElement.classList.contains('dark')
   );
 
+  const messId = activeMess?.id;
+
   // 1. Fetch Members
   const fetchMembers = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!messId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/members`);
+      const res = await fetch(`/api/v1/messes/${messId}/members`);
       const data = await res.json();
       if (data.data) setMembers(data.data);
     } catch (err) {
       console.error('Failed to load members:', err);
     }
-  }, [activeMess?.id]);
+  }, [messId]);
 
   // 2. Fetch Shopping List
   const fetchShoppingList = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!messId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/shopping-list`);
+      const res = await fetch(`/api/v1/messes/${messId}/shopping-list`);
       const data = await res.json();
       if (data.data) setShoppingList(data.data);
     } catch (err) {
       console.error('Failed to load shopping list:', err);
     }
-  }, [activeMess?.id]);
+  }, [messId]);
 
   // 3. Fetch Notices
   const fetchNotices = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!messId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/notices`);
+      const res = await fetch(`/api/v1/messes/${messId}/notices`);
       const data = await res.json();
       if (data.data) setNotices(data.data);
     } catch (err) {
       console.error('Failed to load notices:', err);
     }
-  }, [activeMess?.id]);
+  }, [messId]);
 
   // 4. Fetch Inventory
   const fetchInventory = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!messId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/inventory`);
+      const res = await fetch(`/api/v1/messes/${messId}/inventory`);
       const data = await res.json();
       if (data.data) setInventory(data.data);
     } catch (err) {
       console.error('Failed to load inventory:', err);
     }
-  }, [activeMess?.id]);
+  }, [messId]);
 
   // 5. Fetch Complaints
   const fetchComplaints = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!messId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/complaints`);
+      const res = await fetch(`/api/v1/messes/${messId}/complaints`);
       const data = await res.json();
       if (data.data) setComplaints(data.data);
     } catch (err) {
       console.error('Failed to load complaints:', err);
     }
-  }, [activeMess?.id]);
+  }, [messId]);
 
   useEffect(() => {
-    fetchMembers();
-    fetchShoppingList();
-    fetchNotices();
-    fetchInventory();
-    fetchComplaints();
-    if (period) {
-      setIsMonthLocked(period.status === 'closed');
-    }
-    if (activeMess?.name) {
-      setMessNameInput(activeMess.name);
-    }
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      fetchMembers();
+      fetchShoppingList();
+      fetchNotices();
+      fetchInventory();
+      fetchComplaints();
+      if (period) {
+        setIsMonthLocked(period.status === 'closed');
+      }
+      if (activeMess?.name) {
+        setMessNameInput(activeMess.name);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchMembers, fetchShoppingList, fetchNotices, fetchInventory, fetchComplaints, period, activeMess?.name]);
 
   // Handle Update Mess Name

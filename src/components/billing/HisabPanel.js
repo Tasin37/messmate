@@ -29,12 +29,34 @@ export default function HisabPanel({ activeMess, period, user }) {
   const [paymentRef, setPaymentRef] = useState('');
   const [paymentNote, setPaymentNote] = useState('');
 
+  const messId = activeMess?.id;
+  const periodId = period?.id;
+
+  // Recalculate settlement snapshot
+  const handleRecalculate = useCallback(async () => {
+    if (!messId || !periodId) return;
+    setCalculating(true);
+    try {
+      const res = await fetch(`/api/v1/messes/${messId}/settlements/${periodId}`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.data) {
+        setSettlementData(data.data);
+      }
+    } catch (err) {
+      console.error('Failed to calculate settlement:', err);
+    } finally {
+      setCalculating(false);
+    }
+  }, [messId, periodId]);
+
   // 1. Fetch Settlement
   const fetchSettlement = useCallback(async () => {
-    if (!activeMess?.id || !period?.id) return;
+    if (!messId || !periodId) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/settlements/${period.id}`);
+      const res = await fetch(`/api/v1/messes/${messId}/settlements/${periodId}`);
       const data = await res.json();
       if (data.data) {
         setSettlementData(data.data);
@@ -47,56 +69,37 @@ export default function HisabPanel({ activeMess, period, user }) {
     } finally {
       setLoading(false);
     }
-  }, [activeMess?.id, period?.id]);
-
-  // Recalculate settlement snapshot
-  const handleRecalculate = async () => {
-    if (!activeMess?.id || !period?.id) return;
-    setCalculating(true);
-    try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/settlements/${period.id}`, {
-        method: 'POST',
-      });
-      const data = await res.json();
-      if (data.data) {
-        setSettlementData(data.data);
-      }
-    } catch (err) {
-      console.error('Failed to calculate settlement:', err);
-    } finally {
-      setCalculating(false);
-    }
-  };
+  }, [messId, periodId, handleRecalculate]);
 
   // 2. Fetch Shared Bills
   const fetchSharedBills = useCallback(async () => {
-    if (!activeMess?.id || !period?.id) return;
+    if (!messId || !periodId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/bills?periodId=${period.id}`);
+      const res = await fetch(`/api/v1/messes/${messId}/bills?periodId=${periodId}`);
       const data = await res.json();
       if (data.data) setSharedBills(data.data);
     } catch (err) {
       console.error('Failed to fetch shared bills:', err);
     }
-  }, [activeMess?.id, period?.id]);
+  }, [messId, periodId]);
 
   // 3. Fetch Payments
   const fetchPayments = useCallback(async () => {
-    if (!activeMess?.id || !period?.id) return;
+    if (!messId || !periodId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/payments?periodId=${period.id}`);
+      const res = await fetch(`/api/v1/messes/${messId}/payments?periodId=${periodId}`);
       const data = await res.json();
       if (data.data) setPayments(data.data);
     } catch (err) {
       console.error('Failed to fetch payments:', err);
     }
-  }, [activeMess?.id, period?.id]);
+  }, [messId, periodId]);
 
   // 4. Fetch Members
   const fetchMembers = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!messId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/members?status=active`);
+      const res = await fetch(`/api/v1/messes/${messId}/members?status=active`);
       const data = await res.json();
       if (data.data) {
         setMembers(data.data);
@@ -105,13 +108,20 @@ export default function HisabPanel({ activeMess, period, user }) {
     } catch (err) {
       console.error('Failed to fetch members:', err);
     }
-  }, [activeMess?.id]);
+  }, [messId]);
 
   useEffect(() => {
-    fetchSettlement();
-    fetchSharedBills();
-    fetchPayments();
-    fetchMembers();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      fetchSettlement();
+      fetchSharedBills();
+      fetchPayments();
+      fetchMembers();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchSettlement, fetchSharedBills, fetchPayments, fetchMembers]);
 
   // Totals calculations

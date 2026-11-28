@@ -34,11 +34,13 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
   const [mealOffMemberId, setMealOffMemberId] = useState('');
   const [mealOffReason, setMealOffReason] = useState('');
 
+  const messId = activeMess?.id;
+
   // 1. Fetch slots and members
   const fetchMembersAndSlots = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!messId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/members?status=active`);
+      const res = await fetch(`/api/v1/messes/${messId}/members?status=active`);
       const data = await res.json();
       if (data.data) {
         setMembers(data.data);
@@ -51,14 +53,14 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
     } catch (err) {
       console.error('Failed to fetch members:', err);
     }
-  }, [activeMess?.id]);
+  }, [messId]);
 
   // 2. Fetch meals for date
   const fetchMealsForDate = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!messId) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/meals?date=${selectedDate}`);
+      const res = await fetch(`/api/v1/messes/${messId}/meals?date=${selectedDate}`);
       const data = await res.json();
       if (data.data) {
         setSlots(data.data.slots || []);
@@ -69,14 +71,26 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
     } finally {
       setLoading(false);
     }
-  }, [activeMess?.id, selectedDate]);
+  }, [messId, selectedDate]);
 
   useEffect(() => {
-    fetchMembersAndSlots();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) fetchMembersAndSlots();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchMembersAndSlots]);
 
   useEffect(() => {
-    fetchMealsForDate();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) fetchMealsForDate();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchMealsForDate]);
 
   // Find slot ID by code

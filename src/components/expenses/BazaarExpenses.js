@@ -29,15 +29,17 @@ export default function BazaarExpenses({ activeMess, onExpenseAdded }) {
   const [rosterDutyDate, setRosterDutyDate] = useState(new Date().toISOString().slice(0, 10));
   const [rosterNote, setRosterNote] = useState('');
 
+  const messId = activeMess?.id;
+
   // Fetch categories, members, expenses, and roster
   const fetchExpensesAndCategories = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!messId) return;
     setLoading(true);
     try {
       const [expRes, catRes, memRes] = await Promise.all([
-        fetch(`/api/v1/messes/${activeMess.id}/expenses`),
-        fetch(`/api/v1/messes/${activeMess.id}/categories`),
-        fetch(`/api/v1/messes/${activeMess.id}/members?status=active`),
+        fetch(`/api/v1/messes/${messId}/expenses`),
+        fetch(`/api/v1/messes/${messId}/categories`),
+        fetch(`/api/v1/messes/${messId}/members?status=active`),
       ]);
 
       const expData = await expRes.json();
@@ -61,12 +63,12 @@ export default function BazaarExpenses({ activeMess, onExpenseAdded }) {
     } finally {
       setLoading(false);
     }
-  }, [activeMess?.id]);
+  }, [messId]);
 
   const fetchRoster = useCallback(async () => {
-    if (!activeMess?.id) return;
+    if (!messId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMess.id}/bazaar-roster`);
+      const res = await fetch(`/api/v1/messes/${messId}/bazaar-roster`);
       const data = await res.json();
       if (data.data) {
         setRoster(data.data);
@@ -74,11 +76,18 @@ export default function BazaarExpenses({ activeMess, onExpenseAdded }) {
     } catch (err) {
       console.error('Failed to load roster:', err);
     }
-  }, [activeMess?.id]);
+  }, [messId]);
 
   useEffect(() => {
-    fetchExpensesAndCategories();
-    fetchRoster();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      fetchExpensesAndCategories();
+      fetchRoster();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchExpensesAndCategories, fetchRoster]);
 
   const totalBazar = expenses.reduce((s, e) => s + parseFloat(e.amount || 0), 0);
