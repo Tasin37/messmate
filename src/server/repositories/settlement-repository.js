@@ -77,7 +77,7 @@ export async function calculatePeriodSettlement(client, { messId, periodId, calc
 
     const balanceInfo = calculateMemberBalance({
       mealCharge: mealInfo.charge,
-      sharedBillCharge,
+      sharedBillCharge: '0.00',
       otherCharges: '0.00',
       expenseCredit,
       paymentsTotal,
@@ -152,14 +152,7 @@ export async function calculatePeriodSettlement(client, { messId, periodId, calc
     );
   }
 
-  return {
-    settlement,
-    rateResult,
-    totalMealUnits,
-    totalMealExpense,
-    totalSharedBillAmount: fromPaisa(totalSharedBills),
-    lines,
-  };
+  return getPeriodSettlement(client, messId, periodId);
 }
 
 export async function closePeriod(client, { messId, periodId, closedByUserId }) {
@@ -231,7 +224,7 @@ export async function getPeriodSettlement(client, messId, periodId) {
 
   const settlement = settlementRows[0];
   const linesQuery = `
-    SELECT sl.*, mm.display_name
+    SELECT sl.*, mm.display_name, mm.room_label
     FROM settlement_lines sl
     JOIN mess_members mm ON sl.member_id = mm.id
     WHERE sl.mess_id = $1 AND sl.settlement_id = $2

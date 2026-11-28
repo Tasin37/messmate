@@ -49,7 +49,9 @@ export async function POST(request, { params }) {
 
       // Ensure user exists in "user" table
       await client.query(
-        `INSERT INTO "user" (id, name, email) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`,
+        `INSERT INTO "user" (id, name, email, email_verified, "emailVerified", created_at, "createdAt", updated_at, "updatedAt")
+         VALUES ($1, $2, $3, true, true, NOW(), NOW(), NOW(), NOW())
+         ON CONFLICT (id) DO NOTHING`,
         [targetUserId, body.displayName, `${targetUserId}@mess.local`]
       );
 

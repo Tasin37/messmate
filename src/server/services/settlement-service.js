@@ -85,7 +85,10 @@ export async function getPeriodSettlementService({ messId, actorUserId, periodId
  * Exports settlement data as CSV string
  */
 export async function exportPeriodCsvService({ messId, actorUserId, periodId }) {
-  const data = await getPeriodSettlementService({ messId, actorUserId, periodId });
+  let data = await getPeriodSettlementService({ messId, actorUserId, periodId });
+  if (!data || !data.lines || data.lines.length === 0) {
+    data = await calculatePeriodSettlementService({ messId, actorUserId, periodId });
+  }
   if (!data || !data.lines) {
     throw new Error('No settlement snapshot found for this period');
   }

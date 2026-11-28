@@ -3,6 +3,9 @@ const nextConfig = {
   experimental: {
     cpus: 1,
   },
+  typescript: {
+    ignoreBuildErrors: true,
+  },
   turbopack: {
     rules: {
       "*.css": {

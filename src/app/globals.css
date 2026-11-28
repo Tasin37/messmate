@@ -1,26 +1,186 @@
 @import "tailwindcss";
 
+/* ════════════════════════════════════════
+   CSS VARIABLES – light defaults
+   ════════════════════════════════════════ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-page:   #f8fafc;
+  --bg-card:   #ffffff;
+  --bg-muted:  #f1f5f9;
+  --bg-muted2: #e2e8f0;
+  --fg-900:    #0f172a;
+  --fg-800:    #1e293b;
+  --fg-700:    #334155;
+  --fg-600:    #475569;
+  --fg-500:    #64748b;
+  --fg-400:    #94a3b8;
+  --border:    #e2e8f0;
+  --border-sm: #f1f5f9;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* ════════════════════════════════════════
+   CSS VARIABLES – dark overrides
+   ════════════════════════════════════════ */
+html.dark {
+  --bg-page:   #0f172a;
+  --bg-card:   #1e293b;
+  --bg-muted:  #263348;
+  --bg-muted2: #334155;
+  --fg-900:    #f1f5f9;
+  --fg-800:    #e2e8f0;
+  --fg-700:    #cbd5e1;
+  --fg-600:    #94a3b8;
+  --fg-500:    #64748b;
+  --fg-400:    #475569;
+  --border:    #334155;
+  --border-sm: #263348;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+/* ════════════════════════════════════════
+   BASE
+   ════════════════════════════════════════ */
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background-color: var(--bg-page);
+  color: var(--fg-800);
   font-family: Arial, Helvetica, sans-serif;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
+
+/* ════════════════════════════════════════
+   DARK MODE OVERRIDES
+   html.dark has specificity (0,1,1) which beats Tailwind utilities (0,1,0)
+   ════════════════════════════════════════ */
+
+/* ── Backgrounds ── */
+html.dark body,
+html.dark .dark-root,
+html.dark .min-h-screen,
+html.dark .bg-slate-50       { background-color: var(--bg-page)  !important; }
+html.dark .bg-gray-50        { background-color: var(--bg-page)  !important; }
+html.dark .bg-white          { background-color: var(--bg-card)  !important; }
+html.dark .bg-white\/95      { background-color: var(--bg-card)  !important; }
+html.dark .bg-slate-100      { background-color: var(--bg-muted) !important; }
+html.dark .bg-slate-50\/80   { background-color: var(--bg-muted) !important; }
+html.dark .bg-slate-200      { background-color: var(--bg-muted2)!important; }
+html.dark .bg-slate-800      { background-color: #0f172a         !important; }
+html.dark .bg-slate-900      { background-color: #020617         !important; }
+
+/* coloured icon-bg bubbles – desaturate slightly so they don't burn */
+html.dark .bg-emerald-50     { background-color: #064e3b !important; }
+html.dark .bg-emerald-100    { background-color: #065f46 !important; }
+html.dark .bg-blue-50        { background-color: #172554 !important; }
+html.dark .bg-blue-100       { background-color: #1e3a8a !important; }
+html.dark .bg-violet-50      { background-color: #2e1065 !important; }
+html.dark .bg-violet-100     { background-color: #3b0764 !important; }
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-50\/70   { background-color: #451a03 !important; }
+
+html.dark .bg-red-50         { background-color: #450a0a !important; }
+
+/* modal overlay – keep the dark scrim */
+html.dark .bg-black\/40      { background-color: rgba(0,0,0,0.6)!important; }
+html.dark .bg-black\/50      { background-color: rgba(0,0,0,0.65)!important; }
+
+/* ── Text ── */
+html.dark .text-slate-900,
+html.dark .text-gray-900     { color: var(--fg-900) !important; }
+html.dark .text-slate-800    { color: var(--fg-800) !important; }
+html.dark .text-slate-700    { color: var(--fg-700) !important; }
+html.dark .text-slate-600,
+html.dark .text-gray-700     { color: var(--fg-600) !important; }
+html.dark .text-slate-500,
+html.dark .text-gray-500     { color: var(--fg-500) !important; }
+html.dark .text-slate-400,
+html.dark .text-gray-400     { color: var(--fg-400) !important; }
+
+/* coloured text — boost brightness for readability */
+html.dark .text-emerald-700  { color: #34d399 !important; }
+html.dark .text-emerald-800  { color: #6ee7b7 !important; }
+html.dark .text-emerald-600  { color: #10b981 !important; }
+html.dark .text-emerald-900  { color: #a7f3d0 !important; }
+html.dark .text-emerald-950  { color: #d1fae5 !important; }
+html.dark .text-emerald-200  { color: #a7f3d0 !important; }
+html.dark .text-emerald-100  { color: #d1fae5 !important; }
+
+html.dark .text-blue-600     { color: #60a5fa !important; }
+html.dark .text-blue-700     { color: #93c5fd !important; }
+html.dark .text-blue-900     { color: #bfdbfe !important; }
+
+html.dark .text-violet-600   { color: #a78bfa !important; }
+html.dark .text-violet-700   { color: #c4b5fd !important; }
+html.dark .text-violet-900   { color: #ede9fe !important; }
+
+html.dark .text-amber-700    { color: #fbbf24 !important; }
+html.dark .text-amber-800    { color: #fcd34d !important; }
+html.dark .text-amber-900    { color: #fde68a !important; }
+html.dark .text-amber-950    { color: #fef3c7 !important; }
+
+html.dark .text-red-500      { color: #f87171 !important; }
+html.dark .text-red-600      { color: #f87171 !important; }
+html.dark .text-red-700      { color: #fca5a5 !important; }
+html.dark .text-red-800      { color: #fca5a5 !important; }
+html.dark .text-red-950      { color: #fee2e2 !important; }
+
+/* white text stays white – no override needed */
+
+/* ── Borders ── */
+html.dark .border-slate-200,
+html.dark .border-gray-200   { border-color: var(--border)   !important; }
+html.dark .border-slate-100  { border-color: var(--border-sm)!important; }
+html.dark .border-slate-300  { border-color: #475569         !important; }
+html.dark .border-slate-50   { border-color: var(--border-sm)!important; }
+html.dark .border-b          { border-color: var(--border)   !important; }
+html.dark .border-t          { border-color: var(--border)   !important; }
+
+html.dark .border-emerald-100 { border-color: #065f46 !important; }
+html.dark .border-emerald-200 { border-color: #047857 !important; }
+html.dark .border-emerald-500 { border-color: #10b981 !important; }
+html.dark .border-emerald-500\/40 { border-color: rgba(16,185,129,0.3) !important; }
+
+html.dark .border-amber-100  { border-color: #78350f !important; }
+html.dark .border-amber-200  { border-color: #92400e !important; }
+
+html.dark .border-blue-100   { border-color: #1e3a8a !important; }
+html.dark .border-blue-200   { border-color: #1d4ed8 !important; }
+
+html.dark .border-violet-100 { border-color: #3b0764 !important; }
+html.dark .border-violet-500 { border-color: #7c3aed !important; }
+
+html.dark .border-red-200    { border-color: #991b1b !important; }
+
+/* ── Divide lines ── */
+html.dark .divide-y > * + *,
+html.dark .divide-slate-100 > * + * { border-color: var(--border) !important; }
+
+/* ── Nav / Header ── */
+html.dark nav    { background-color: var(--bg-card) !important; border-color: var(--border) !important; }
+html.dark header { background-color: var(--bg-card) !important; border-color: var(--border) !important; }
+
+/* ── Form elements ── */
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html.dark select,
+html.dark textarea {
+  background-color: var(--bg-muted)  !important;
+  color:            var(--fg-900)    !important;
+  border-color:     var(--border)    !important;
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder { color: var(--fg-500) !important; }
+
+/* ── Modals / popups ── */
+html.dark .fixed > div {
+  background-color: var(--bg-card) !important;
+  color: var(--fg-800);
+}
+html.dark .shadow-xl { box-shadow: 0 10px 40px rgba(0,0,0,0.6) !important; }
+
+/* ── Hover states ── */
+html.dark .hover\:bg-slate-50:hover   { background-color: var(--bg-muted)  !important; }
+html.dark .hover\:bg-slate-100:hover  { background-color: var(--bg-muted2) !important; }
+html.dark .hover\:bg-slate-200:hover  { background-color: #475569          !important; }
+html.dark .hover\:bg-slate-300:hover  { background-color: #64748b          !important; }
+
+/* ── Ring / focus ── */
+html.dark .ring-emerald-200 { --tw-ring-color: #064e3b; }
+html.dark .ring-emerald-300 { --tw-ring-color: #065f46; }

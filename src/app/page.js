@@ -11,6 +11,7 @@ import TrendsChart from '@/components/dashboard/TrendsChart';
 import AuthModal from '@/components/auth/AuthModal';
 import CreateMessModal from '@/components/messes/CreateMessModal';
 import { formatBDT } from '@/lib/money/paisa';
+import { signOut } from '@/lib/auth/auth-client';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState('home');
@@ -52,7 +53,17 @@ export default function Home() {
         const list = data.data || [];
         setMesses(list);
         if (list.length > 0) {
-          setActiveMess((prev) => (prev ? list.find((m) => m.id === prev.id) || list[0] : list[0]));
+          const urlMessId =
+            typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('messId') || localStorage.getItem('activeMessId')
+              : null;
+          setActiveMess((prev) => {
+            if (urlMessId) {
+              const matched = list.find((m) => m.id === urlMessId);
+              if (matched) return matched;
+            }
+            return prev ? list.find((m) => m.id === prev.id) || list[0] : list[0];
+          });
         } else {
           // If logged in but no mess, prompt creation
           setShowCreateMessModal(true);
@@ -110,6 +121,25 @@ export default function Home() {
     await fetchMesses();
   };
 
+  // Handle sign out
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+    } catch {
+      await fetch('/api/auth/sign-out', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+    }
+    setUser(null);
+    setMesses([]);
+    setActiveMess(null);
+    setPeriod(null);
+    setSummaryData(null);
+    setShowAuthModal(true);
+  };
+
   // Handle newly created mess
   const handleMessCreated = (newMess) => {
     setMesses((prev) => [newMess, ...prev]);
@@ -124,6 +154,7 @@ export default function Home() {
     myMeals: 0,
     mealCharge: '0.00',
     sharedBillCharge: '0.00',
+    expenseCredit: '0.00',
     totalDeposit: '0.00',
     balance: '0.00',
     status: 'settled',
@@ -142,21 +173,28 @@ export default function Home() {
     date: new Date().toISOString().slice(0, 10),
     meals: { breakfast: 0, lunch: 0, dinner: 0 },
     roster: null,
+    manager: null,
   };
 
   const recentExpenses = summaryData?.recentActivities?.expenses || [];
   const recentPayments = summaryData?.recentActivities?.payments || [];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col pb-20">
+    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col pb-20 dark-root">
       {/* Top Header */}
       <Header
         messes={messes}
         activeMess={activeMess}
-        onSelectMess={(m) => setActiveMess(m)}
+        onSelectMess={(m) => {
+          setActiveMess(m);
+          if (typeof window !== 'undefined' && m?.id) {
+            localStorage.setItem('activeMessId', m.id);
+          }
+        }}
         onOpenCreateMess={() => setShowCreateMessModal(true)}
         user={user}
         onOpenAuth={() => setShowAuthModal(true)}
+        onSignOut={handleSignOut}
         periodLabel={period ? `${period.year} সালের ${period.month} নং মাস` : 'চলতি মাস'}
       />
 
@@ -212,6 +250,7 @@ export default function Home() {
                 activeMess={activeMess}
                 period={period}
                 user={user}
+                onSignOut={handleSignOut}
                 onRefresh={() => {
                   fetchMesses();
                   setRefreshKey((k) => k + 1);
@@ -221,40 +260,6 @@ export default function Home() {
 
             {activeTab === 'home' && (
               <>
-                {/* Notification & Reminder Banners (Feature 8) */}
-                <div className="space-y-2">
-                  <div className="bg-amber-50 border border-amber-200 p-2.5 rounded-xl flex items-center justify-between text-xs text-amber-900 shadow-2xs">
-                    <div className="flex items-center gap-2">
-                      <span className="text-base">🔔</span>
-                      <span>
-                        <strong>মিল অফ রিমাইন্ডার:</strong> আজকের মিল বন্ধের কাট-অফ সময় রাত ১০:০০ টা।
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => setActiveTab('meals')}
-                      className="px-2.5 py-1 bg-amber-600 text-white rounded-lg text-[10px] font-bold hover:bg-amber-700 transition shadow-2xs"
-                    >
-                      মিল অফ
-                    </button>
-                  </div>
-
-                  <div className="bg-blue-50 border border-blue-200 p-2.5 rounded-xl flex items-center justify-between text-xs text-blue-900 shadow-2xs">
-                    <div className="flex items-center gap-2">
-                      <span className="text-base">🛒</span>
-                      <span>
-                        <strong>আজকের বাজার দায়িত্ব:</strong>{' '}
-                        {todayData.roster ? `${todayData.roster.member_name}` : 'রোটেশন অনুযায়ী নির্ধারিত'}
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => setActiveTab('bazaar')}
-                      className="px-2.5 py-1 bg-blue-600 text-white rounded-lg text-[10px] font-bold hover:bg-blue-700 transition shadow-2xs"
-                    >
-                      রোস্টার
-                    </button>
-                  </div>
-                </div>
-
                 {/* User Balance Banner */}
                 <section className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-2xl p-5 shadow-sm">
                   <div className="flex items-start justify-between">
@@ -263,7 +268,7 @@ export default function Home() {
                         আপনার বর্তমান হিসাব ({myAccount.displayName})
                       </p>
                       <h2 className="text-3xl font-extrabold mt-1 tracking-tight">
-                        {formatBDT(myAccount.balance || '0.00')}
+                        {formatBDT(Math.abs(Number(myAccount.balance || 0)))}
                       </h2>
                     </div>
                     <span
@@ -279,7 +284,7 @@ export default function Home() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-emerald-500/40 text-center">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 pt-4 border-t border-emerald-500/40 text-center">
                     <div>
                       <p className="text-[11px] text-emerald-200">মোট মিল</p>
                       <p className="text-sm font-bold">{myAccount.myMeals} টি</p>
@@ -287,6 +292,10 @@ export default function Home() {
                     <div>
                       <p className="text-[11px] text-emerald-200">মিল খরচ</p>
                       <p className="text-sm font-bold">৳{myAccount.mealCharge}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-emerald-200">বাজার ক্রেডিট</p>
+                      <p className="text-sm font-bold">৳{myAccount.expenseCredit || '0.00'}</p>
                     </div>
                     <div>
                       <p className="text-[11px] text-emerald-200">মোট জমা</p>
@@ -383,6 +392,15 @@ export default function Home() {
                       <h3 className="text-sm font-bold text-slate-900">আজকের দায়িত্ব ও খাবার (Today)</h3>
                     </div>
                     <span className="text-xs text-slate-500 font-medium">{todayData.date}</span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs bg-slate-50 p-2.5 rounded-lg">
+                    <span className="text-slate-600">আজকের ম্যানেজার:</span>
+                    <span className="font-bold text-slate-900">
+                      {todayData.manager
+                        ? `${todayData.manager.display_name} ${todayData.manager.room_label ? `(${todayData.manager.room_label})` : ''}`
+                        : 'নির্ধারিত হয়নি'}
+                    </span>
                   </div>
 
                   <div className="flex items-center justify-between text-xs bg-slate-50 p-2.5 rounded-lg">

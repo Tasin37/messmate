@@ -9,9 +9,11 @@ export default function Header({
   onOpenCreateMess = () => {},
   user = null,
   onOpenAuth = () => {},
+  onSignOut = () => {},
   periodLabel = 'নভেম্বর ২০২৬',
 }) {
   const [showDropdown, setShowDropdown] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
 
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-gray-200 px-4 py-3">
@@ -77,20 +79,54 @@ export default function Header({
         </div>
 
         {/* User Account / Login Button */}
-        <div className="flex items-center gap-2">
+        <div className="relative flex items-center gap-2">
           {user ? (
-            <button
-              onClick={onOpenAuth}
-              className="flex items-center gap-2 text-right hover:opacity-80 transition"
-            >
-              <div className="hidden sm:block">
-                <p className="text-xs font-bold text-gray-900">{user.name || 'সদস্য'}</p>
-                <p className="text-[10px] text-emerald-600 font-medium">লগইন অবস্থায় আছেন</p>
-              </div>
-              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs ring-2 ring-emerald-200">
-                {(user.name || 'U').charAt(0)}
-              </div>
-            </button>
+            <>
+              <button
+                onClick={() => {
+                  setShowUserMenu(!showUserMenu);
+                  setShowDropdown(false);
+                }}
+                className="flex items-center gap-2 text-right hover:opacity-80 transition"
+              >
+                <div className="hidden sm:block">
+                  <p className="text-xs font-bold text-gray-900">{user.name || 'সদস্য'}</p>
+                  <p className="text-[10px] text-emerald-600 font-medium">লগইন অবস্থায় আছেন ▼</p>
+                </div>
+                <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs ring-2 ring-emerald-200">
+                  {(user.name || 'U').charAt(0)}
+                </div>
+              </button>
+
+              {showUserMenu && (
+                <div className="absolute right-0 top-full mt-2 w-52 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 text-xs">
+                  <div className="px-3 py-1.5 border-b border-slate-100">
+                    <p className="font-bold text-slate-900 truncate">{user.name || 'সদস্য'}</p>
+                    {user.email && (
+                      <p className="text-[10px] text-slate-400 truncate">{user.email}</p>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      onOpenAuth();
+                    }}
+                    className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-1.5"
+                  >
+                    <span>🔑</span> অ্যাকাউন্ট পরিবর্তন (Switch)
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      onSignOut();
+                    }}
+                    className="w-full text-left px-3 py-2 text-red-600 hover:bg-red-50 font-bold flex items-center gap-1.5"
+                  >
+                    <span>🚪</span> লগ-আউট (Sign Out)
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <button
               onClick={onOpenAuth}

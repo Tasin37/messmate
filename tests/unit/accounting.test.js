@@ -95,6 +95,11 @@ test('allocateSharedBill handles equal, weighted, and custom splits', () => {
   const custom = allocateSharedBill('300.00', customMembers, 'custom');
   assert.equal(custom[0].amount, '150.00');
   assert.equal(custom[1].amount, '150.00');
+
+  // Verify JSON serialization works without BigInt errors
+  assert.doesNotThrow(() => {
+    JSON.stringify(equalSplit);
+  });
 });
 
 test('calculateMemberBalance computes correct balances and status descriptions', () => {

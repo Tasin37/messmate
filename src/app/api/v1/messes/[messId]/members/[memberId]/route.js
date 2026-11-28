@@ -19,8 +19,8 @@ export async function PATCH(request, { params }) {
       const myMember = await getMemberByUserId(client, messId, session.user.id);
       if (!myMember) throw new Error('Not a member of this mess');
 
-      // If updating another member, must be manager
-      if (myMember.id !== memberId) {
+      // If updating another member, or changing role/status, must be manager
+      if (myMember.id !== memberId || updates.role !== undefined || updates.status !== undefined) {
         assertPermission(myMember.role, ACTIONS.MANAGE_MEMBERS);
       }
 

@@ -280,9 +280,9 @@ export default function HisabPanel({ activeMess, period, user }) {
                 <span className="font-extrabold text-slate-900 text-sm">৳{mealRate.toFixed(2)}</span>
               </div>
               <div className="bg-slate-50 p-2.5 rounded-xl border">
-                <span className="text-slate-500 text-[10px] block">মোট শেয়ার্ড বিল</span>
+                <span className="text-slate-500 text-[10px] block">মোট বাজার খরচ</span>
                 <span className="font-extrabold text-slate-900 text-sm">
-                  ৳{totalSharedBillAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  ৳{parseFloat(settlementData?.settlement?.total_expense_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
               <div className="bg-slate-50 p-2.5 rounded-xl border col-span-2 sm:col-span-1">
@@ -304,16 +304,14 @@ export default function HisabPanel({ activeMess, period, user }) {
           ) : (
             <div className="space-y-3">
               {lines.map((m) => {
-                const balanceVal = parseFloat(m.final_balance || 0);
-                const isDue = balanceVal > 0;
-                const isAdvance = balanceVal < 0;
-                const absBalance = Math.abs(balanceVal).toFixed(2);
-
                 const totalMeals = parseFloat(m.meal_count || 0);
                 const mealCharge = parseFloat(m.meal_charge || 0).toFixed(2);
-                const sharedBillCharge = parseFloat(m.shared_bill_charge || 0).toFixed(2);
-                const totalCharges = (parseFloat(mealCharge) + parseFloat(sharedBillCharge)).toFixed(2);
                 const bazaarCredit = parseFloat(m.expense_credit || 0).toFixed(2);
+                const bazaarMinusMeal = parseFloat(bazaarCredit) - parseFloat(mealCharge);
+                const bazaarMinusMealFormatted = `${bazaarMinusMeal < 0 ? '-' : ''}৳${Math.abs(bazaarMinusMeal).toFixed(2)}`;
+                const isDue = bazaarMinusMeal < -0.005;
+                const isAdvance = bazaarMinusMeal > 0.005;
+                const absBalance = Math.abs(bazaarMinusMeal).toFixed(2);
                 const totalDeposit = parseFloat(m.payments_total || 0).toFixed(2);
                 const totalCredits = (parseFloat(bazaarCredit) + parseFloat(totalDeposit)).toFixed(2);
 
@@ -350,16 +348,18 @@ export default function HisabPanel({ activeMess, period, user }) {
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="bg-slate-50 p-2 rounded-lg space-y-1">
                         <div className="flex justify-between text-[11px]">
-                          <span className="text-slate-500">মিল খরচ ({totalMeals} × ৳{mealRate.toFixed(2)}):</span>
-                          <span className="font-bold text-slate-800">৳{mealCharge}</span>
+                          <span className="text-slate-500">বাজার ক্রেডিট:</span>
+                          <span className="font-bold text-emerald-700">৳{bazaarCredit}</span>
                         </div>
                         <div className="flex justify-between text-[11px]">
-                          <span className="text-slate-500">শেয়ার্ড বিল অংশ:</span>
-                          <span className="font-bold text-slate-800">৳{sharedBillCharge}</span>
+                          <span className="text-slate-500">মিল খরচ ({totalMeals} × ৳{mealRate.toFixed(2)}):</span>
+                          <span className="font-bold text-slate-800">-৳{mealCharge}</span>
                         </div>
                         <div className="flex justify-between text-[11px] border-t pt-1 font-bold">
-                          <span className="text-slate-700">মোট খরচ:</span>
-                          <span className="text-slate-900">৳{totalCharges}</span>
+                          <span className="text-slate-700">বাজার ক্রেডিট - মিল খরচ:</span>
+                          <span className={bazaarMinusMeal >= 0 ? 'text-emerald-700' : 'text-amber-700'}>
+                            {bazaarMinusMealFormatted}
+                          </span>
                         </div>
                       </div>
 

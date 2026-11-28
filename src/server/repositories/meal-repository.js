@@ -12,7 +12,27 @@ export async function getMealSlots(client, messId) {
     ORDER BY sort_order ASC;
   `;
   const { rows } = await client.query(query, [messId]);
-  return rows;
+  if (rows.length > 0) {
+    return rows;
+  }
+
+  // Ensure default slots exist if mess was created without them
+  const defaultSlots = [
+    { code: 'breakfast', label: 'সকালের খাবার / Breakfast', sortOrder: 1 },
+    { code: 'lunch', label: 'দুপুরের খাবার / Lunch', sortOrder: 2 },
+    { code: 'dinner', label: 'রাতের খাবার / Dinner', sortOrder: 3 },
+  ];
+  for (const slot of defaultSlots) {
+    await client.query(
+      `INSERT INTO meal_slots (mess_id, code, label, sort_order)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (mess_id, code) DO NOTHING`,
+      [messId, slot.code, slot.label, slot.sortOrder]
+    );
+  }
+
+  const seeded = await client.query(query, [messId]);
+  return seeded.rows;
 }
 
 export async function recordMealEntry(
@@ -32,9 +52,52 @@ export async function recordMealEntry(
   // If guest entry, hostMemberId is required and attributed to host
   const effectiveHostId = entryType === 'guest' ? hostMemberId : null;
 
-  // Insert or update meal entry
-  // If entry exists for member, date, slot and type, update quantity
-  const upsertQuery = `
+  // For 'self' entries, update the existing record for (mess, member, date, slot, 'self') if one exists
+  if (entryType === 'self') {
+    const existingRes = await client.query(
+      `SELECT * FROM meal_entries
+       WHERE mess_id = $1 AND member_id = $2 AND meal_date = $3 AND meal_slot_id = $4 AND entry_type = 'self'
+       ORDER BY created_at ASC
+       LIMIT 1`,
+      [messId, memberId, mealDate, mealSlotId]
+    );
+
+    if (existingRes.rows.length > 0) {
+      const existing = existingRes.rows[0];
+      const updateRes = await client.query(
+        `UPDATE meal_entries
+         SET quantity = $1,
+             note = COALESCE($2, note),
+             updated_by = $3,
+             updated_at = now()
+         WHERE id = $4
+         RETURNING *`,
+        [quantity, note, actorUserId, existing.id]
+      );
+      const updated = updateRes.rows[0];
+
+      // Remove any duplicate 'self' rows for the same member/date/slot
+      await client.query(
+        `DELETE FROM meal_entries
+         WHERE mess_id = $1 AND member_id = $2 AND meal_date = $3 AND meal_slot_id = $4 AND entry_type = 'self' AND id <> $5`,
+        [messId, memberId, mealDate, mealSlotId, existing.id]
+      );
+
+      await recordAuditEvent(client, {
+        messId,
+        actorUserId,
+        action: 'UPDATE_MEAL',
+        entityType: 'meal_entries',
+        entityId: updated.id,
+        beforeData: existing,
+        afterData: updated,
+      });
+
+      return updated;
+    }
+  }
+
+  const insertQuery = `
     INSERT INTO meal_entries (
       mess_id,
       member_id,
@@ -50,7 +113,7 @@ export async function recordMealEntry(
     RETURNING *;
   `;
 
-  const { rows } = await client.query(upsertQuery, [
+  const { rows } = await client.query(insertQuery, [
     messId,
     memberId,
     mealDate,

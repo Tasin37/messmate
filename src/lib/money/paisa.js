@@ -4,6 +4,13 @@
  * Prevents JavaScript floating-point inaccuracy.
  */
 
+// Global BigInt JSON serialization support to prevent "Do not know how to serialize a BigInt"
+if (typeof BigInt !== 'undefined' && typeof BigInt.prototype.toJSON !== 'function') {
+  BigInt.prototype.toJSON = function () {
+    return this.toString();
+  };
+}
+
 export function toPaisa(amount) {
   if (typeof amount === 'bigint') return amount;
   if (typeof amount === 'number') {

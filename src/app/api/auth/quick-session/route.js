@@ -1,71 +1,67 @@
 import { NextResponse } from 'next/server';
+import { auth } from '@/lib/auth/auth';
 import { withTransaction } from '@/lib/db';
-import { createMess } from '@/server/repositories/mess-repository';
+
+const DEFAULT_PASSWORD = 'Password123!';
+const KNOWN_HASH = 'e7ec2f55597a0c1ca1413c21854241f7:dabe2108e58e6742a7e61e68e5a343e12a65b27a3eafe1e9e44860f9e3378e104cf1948028acc38020d00e9989a6b6fe99108954eba4dbfafd85369ee58c7d83';
 
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const email = body.email || 'tanvir@mess.local';
     const name = body.name || 'তানভীর আহমেদ';
-    const userId = 'usr_' + Buffer.from(email).toString('hex').slice(0, 16);
-    const now = new Date();
 
-    // Ensure user exists in Better Auth user table with both camelCase & snake_case columns
+    // 1. Ensure user has a credential account row if they were pre-inserted
     await withTransaction(async (client) => {
-      await client.query(
-        `INSERT INTO "user" (id, name, email, email_verified, "emailVerified", "createdAt", "updatedAt")
-         VALUES ($1, $2, $3, true, true, $4, $4)
-         ON CONFLICT (id) DO UPDATE SET name = $2, "updatedAt" = $4`,
-        [userId, name, email, now.toISOString()]
-      );
-
-      // Check if user already has a mess
-      const { rows: existingMesses } = await client.query(
-        `SELECT mess_id FROM mess_members WHERE user_id = $1`,
-        [userId]
-      );
-
-      if (existingMesses.length === 0) {
-        // Create a default initial mess for them so they can immediately see and test!
-        await createMess(client, {
-          name: 'স্বপ্নিল মেস (Shopnil Mess)',
-          slug: 'shopnil-' + Math.random().toString(36).slice(2, 7),
-          currencyCode: 'BDT',
-          timezone: 'Asia/Dhaka',
-          address: 'মিরপুর ২, ঢাকা',
-          createdByUserId: userId,
-          creatorDisplayName: name,
-          creatorPhone: '01711-234567',
-        });
+      const { rows: userRows } = await client.query('SELECT id FROM "user" WHERE email = $1', [email]);
+      if (userRows.length > 0) {
+        const uId = userRows[0].id;
+        const { rows: accRows } = await client.query('SELECT id FROM "account" WHERE "userId" = $1', [uId]);
+        if (accRows.length === 0) {
+          await client.query(
+            `INSERT INTO "account" (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
+             VALUES ($1, $2, 'credential', $2, $3, NOW(), NOW())`,
+            ['acc_' + Date.now(), uId, KNOWN_HASH]
+          );
+        }
       }
     });
 
-    // Create session token and set cookie
-    const token = 'sess_' + Math.random().toString(36).substring(2) + Date.now().toString(36);
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
-
-    await withTransaction(async (client) => {
-      await client.query(
-        `INSERT INTO session (id, token, user_id, "userId", expires_at, "expiresAt", created_at, "createdAt", updated_at, "updatedAt")
-         VALUES ($1, $2, $3, $3, $4, $4, $5, $5, $5, $5)`,
-        [token, token, userId, expiresAt.toISOString(), now.toISOString()]
-      );
+    // 2. Try sign in first; if user doesn't exist, sign up
+    let authRes = await auth.api.signInEmail({
+      body: { email, password: DEFAULT_PASSWORD },
+      asResponse: true,
     });
 
+    if (!authRes.ok) {
+      authRes = await auth.api.signUpEmail({
+        body: { name, email, password: DEFAULT_PASSWORD },
+        asResponse: true,
+      });
+    }
+
+    if (!authRes.ok) {
+      const errJson = await authRes.json().catch(() => ({}));
+      return NextResponse.json(
+        { error: { code: 'AUTH_FAILED', message: errJson.message || 'Authentication failed' } },
+        { status: 400 }
+      );
+    }
+
+    const setCookie = authRes.headers.get('set-cookie');
+    const authData = await authRes.json();
+    const user = authData.user || authData.data?.user;
+
+    // 3. Return success response with Better Auth's signed Set-Cookie header
     const response = NextResponse.json({
       data: {
-        user: { id: userId, name, email },
-        token,
+        user,
       },
     });
 
-    // Set Better Auth compatible session cookie
-    response.cookies.set('better-auth.session_token', token, {
-      httpOnly: true,
-      path: '/',
-      expires: expiresAt,
-      sameSite: 'lax',
-    });
+    if (setCookie) {
+      response.headers.set('set-cookie', setCookie);
+    }
 
     return response;
   } catch (err) {

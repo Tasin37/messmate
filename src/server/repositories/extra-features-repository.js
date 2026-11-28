@@ -153,7 +153,8 @@ export async function listComplaints(client, messId) {
     SELECT
       c.id, c.mess_id, c.title, c.description, c.is_anonymous, c.status,
       c.resolution_note, c.created_at,
-      CASE WHEN c.is_anonymous THEN 'বেনামী (Anonymous)' ELSE mm.display_name END as submitter_name
+      CASE WHEN c.is_anonymous THEN 'বেনামী (Anonymous)' ELSE mm.display_name END as submitter_name,
+      CASE WHEN c.is_anonymous THEN 'বেনামী (Anonymous)' ELSE mm.display_name END as member_name
     FROM complaints c
     LEFT JOIN mess_members mm ON c.member_id = mm.id
     WHERE c.mess_id = $1

@@ -133,21 +133,22 @@ export async function GET(request, { params }) {
       );
       const myTotalDepositStr = String(myDepositRes.rows[0]?.my_deposit || '0.00');
 
-      // Calculate my balance
+      // Calculate my balance (meal hisab: বাজার ক্রেডিট - মিল খরচ)
       const myBalance = calculateMemberBalance({
         mealCharge: myMealChargeObj.charge,
-        sharedBillCharge: mySharedBillChargeStr,
+        sharedBillCharge: '0.00',
         expenseCredit: myExpenseCreditStr,
-        paymentsTotal: myTotalDepositStr,
+        paymentsTotal: '0.00',
       });
 
       // 9. Today's meals for current user
       const todayStr = now.toISOString().slice(0, 10);
       const todayMealsRes = await client.query(
-        `SELECT ms.code, me.quantity
+        `SELECT ms.code, COALESCE(SUM(me.quantity), 0) as quantity
          FROM meal_entries me
          JOIN meal_slots ms ON me.meal_slot_id = ms.id
-         WHERE me.mess_id = $1 AND me.member_id = $2 AND me.meal_date = $3`,
+         WHERE me.mess_id = $1 AND me.member_id = $2 AND me.meal_date = $3
+         GROUP BY ms.code`,
         [messId, member.id, todayStr]
       );
       const todayMeals = { breakfast: 0, lunch: 0, dinner: 0 };
@@ -155,10 +156,10 @@ export async function GET(request, { params }) {
         if (todayMeals[r.code] !== undefined) todayMeals[r.code] = Number(r.quantity || 0);
       }
 
-      // 10. Today's bazaar duty
+      // 10. Today's bazaar duty & active manager
       const todayRoster = (
         await client.query(
-          `SELECT br.*, mm.display_name as member_name
+          `SELECT br.*, mm.display_name as member_name, mm.room_label
            FROM bazaar_roster br
            JOIN mess_members mm ON br.member_id = mm.id
            WHERE br.mess_id = $1 AND br.duty_date = $2`,
@@ -166,10 +167,20 @@ export async function GET(request, { params }) {
         )
       ).rows[0];
 
+      const currentManager = (
+        await client.query(
+          `SELECT mm.id, mm.display_name, mm.room_label
+           FROM mess_members mm
+           WHERE mm.mess_id = $1 AND mm.role = 'manager' AND mm.status = 'active'
+           ORDER BY mm.created_at ASC LIMIT 1`,
+          [messId]
+        )
+      ).rows[0] || null;
+
       // 11. Recent activities
       const recentExpenses = (
         await client.query(
-          `SELECT e.id, e.title, e.amount, e.expense_date, mm.display_name as payer_name
+          `SELECT e.id, e.title, e.amount, e.expense_date, mm.display_name as payer_name, mm.display_name as paid_by_name
            FROM expenses e
            JOIN mess_members mm ON e.paid_by_member_id = mm.id
            WHERE e.mess_id = $1 AND e.status = 'approved'
@@ -216,6 +227,7 @@ export async function GET(request, { params }) {
           date: todayStr,
           meals: todayMeals,
           roster: todayRoster || null,
+          manager: currentManager,
         },
         recentActivities: {
           expenses: recentExpenses,

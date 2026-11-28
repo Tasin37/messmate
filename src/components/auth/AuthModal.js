@@ -49,16 +49,19 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
 
       const data = await res.json();
       if (!res.ok) {
-        // Fallback to quick session if Better Auth endpoint schema is in transition
-        await handleQuickLogin(name || 'সদস্য', email);
-        return;
+        throw new Error(
+          data.message ||
+            data.error?.message ||
+            (mode === 'signup'
+              ? 'সাইন-আপ ব্যর্থ হয়েছে। তথ্য যাচাই করে আবার চেষ্টা করুন।'
+              : 'ইমেইল বা পাসওয়ার্ড সঠিক নয়। নতুন হলে সাইন-আপ করুন।')
+        );
       }
 
       onAuthSuccess(data.user);
       onClose();
-    } catch {
-      // Graceful fallback to quick session
-      await handleQuickLogin(name || 'সদস্য', email);
+    } catch (err) {
+      setError(err.message || 'লগইন করতে সমস্যা হয়েছে');
     } finally {
       setLoading(false);
     }
@@ -82,37 +85,6 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
             {error}
           </div>
         )}
-
-        {/* 1-Click Quick Demo Login */}
-        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 space-y-2">
-          <span className="text-[11px] font-bold text-emerald-900 block">
-            ⚡ তাৎক্ষণিক টেস্ট লগইন (১-ক্লিকে শুরু করুন):
-          </span>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => handleQuickLogin('তানভীর আহমেদ', 'tanvir@mess.local')}
-              className="py-2 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs disabled:opacity-50"
-            >
-              ম্যানেজার লগইন 👔
-            </button>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => handleQuickLogin('রাকিবুল হাসান', 'rakib@mess.local')}
-              className="py-2 px-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-xs disabled:opacity-50"
-            >
-              সদস্য লগইন 👤
-            </button>
-          </div>
-        </div>
-
-        <div className="relative flex py-1 items-center">
-          <div className="flex-grow border-t border-slate-200"></div>
-          <span className="flex-shrink mx-2 text-[10px] text-slate-400 font-semibold uppercase">অথবা ইমেইল/পাসওয়ার্ড</span>
-          <div className="flex-grow border-t border-slate-200"></div>
-        </div>
 
         {/* Standard Form */}
         <form onSubmit={handleEmailAuth} className="space-y-3 text-xs">

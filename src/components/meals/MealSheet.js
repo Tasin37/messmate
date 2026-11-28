@@ -5,14 +5,24 @@ import { useState, useEffect, useCallback } from 'react';
 export default function MealSheet({ activeMess, onMealUpdated }) {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
   const [activeSlot, setActiveSlot] = useState('lunch');
+  const [showAddMealModal, setShowAddMealModal] = useState(false);
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [showMealOffModal, setShowMealOffModal] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   // Real Database State
   const [members, setMembers] = useState([]);
   const [mealRecords, setMealRecords] = useState([]);
   const [slots, setSlots] = useState([]);
+
+  // Add Meal modal state
+  const [addMealMemberId, setAddMealMemberId] = useState('');
+  const [addMealDate, setAddMealDate] = useState(new Date().toISOString().slice(0, 10));
+  const [addMealSlotCode, setAddMealSlotCode] = useState('lunch');
+  const [addMealQuantity, setAddMealQuantity] = useState('1');
+  const [addMealNote, setAddMealNote] = useState('');
 
   // Guest modal state
   const [guestHostId, setGuestHostId] = useState('');
@@ -33,8 +43,9 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
       if (data.data) {
         setMembers(data.data);
         if (data.data[0]) {
-          setGuestHostId(data.data[0].id);
-          setMealOffMemberId(data.data[0].id);
+          setAddMealMemberId((prev) => prev || data.data[0].id);
+          setGuestHostId((prev) => prev || data.data[0].id);
+          setMealOffMemberId((prev) => prev || data.data[0].id);
         }
       }
     } catch (err) {
@@ -106,6 +117,54 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
       }
     } catch (err) {
       console.error('Failed to save meal:', err);
+    }
+  };
+
+  // Add Meal (direct entry for any member) -> writes to database!
+  const handleAddMeal = async () => {
+    if (!activeMess?.id || !addMealMemberId) return;
+    const targetSlot = slots.find((s) => s.code === addMealSlotCode) || currentSlotObj;
+    if (!targetSlot) return;
+
+    const qty = parseFloat(addMealQuantity);
+    if (isNaN(qty) || qty < 0) {
+      setErrorMsg('সঠিক মিল সংখ্যা দিন (Enter a valid quantity)');
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      const res = await fetch(`/api/v1/messes/${activeMess.id}/meals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          memberId: addMealMemberId,
+          mealDate: addMealDate,
+          mealSlotId: targetSlot.id,
+          quantity: qty,
+          entryType: 'self',
+          note: addMealNote || undefined,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data?.error?.message || 'মিল সংরক্ষণে ত্রুটি হয়েছে');
+        return;
+      }
+
+      setShowAddMealModal(false);
+      setAddMealNote('');
+      setAddMealQuantity('1');
+      // Sync the main date view to what was just entered
+      setSelectedDate(addMealDate);
+      fetchMealsForDate();
+      if (onMealUpdated) onMealUpdated();
+    } catch (err) {
+      setErrorMsg('মিল সংরক্ষণে ত্রুটি: ' + err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -219,14 +278,29 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
         </div>
       </div>
 
-      {/* Action Buttons: Guest Meal & Meal Off */}
+      {/* Action Buttons: Add Meal, Guest Meal & Meal Off */}
+      <div className="flex gap-2">
+        <button
+          onClick={() => {
+            setAddMealDate(selectedDate);
+            setAddMealSlotCode(activeSlot);
+            setErrorMsg('');
+            setShowAddMealModal(true);
+          }}
+          className="flex-1 py-2 px-3 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 flex items-center justify-center gap-1.5 shadow-sm"
+        >
+          <span className="font-extrabold text-lg leading-none">+</span>
+          মিল যোগ করুন (Add Meal)
+        </button>
+      </div>
+
       <div className="flex gap-2">
         <button
           onClick={() => setShowGuestModal(true)}
           className="flex-1 py-2 px-3 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:border-emerald-500 flex items-center justify-center gap-1.5 shadow-2xs"
         >
           <span className="text-emerald-600 font-extrabold">+</span>
-          মেহমান মিল যোগ (Guest Meal)
+          মেহমান মিল (Guest Meal)
         </button>
 
         <button
@@ -234,7 +308,7 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
           className="flex-1 py-2 px-3 bg-white border border-slate-200 rounded-xl text-xs font-bold text-amber-700 hover:border-amber-500 flex items-center justify-center gap-1.5 shadow-2xs"
         >
           <span>✋</span>
-          মিল বন্ধের আবেদন (Meal Off)
+          মিল বন্ধ (Meal Off)
         </button>
       </div>
 
@@ -303,6 +377,105 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
                 <span className="font-extrabold text-amber-900">{g.quantity} টি</span>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Add Meal Modal */}
+      {showAddMealModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-3.5">
+            <h4 className="font-bold text-sm text-slate-900 border-b pb-2">
+              🍽️ মিল এন্ট্রি করুন (Add Meal)
+            </h4>
+
+            {errorMsg && (
+              <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                {errorMsg}
+              </p>
+            )}
+
+            <div className="space-y-2.5 text-xs">
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">সদস্য (Member)</label>
+                <select
+                  value={addMealMemberId}
+                  onChange={(e) => setAddMealMemberId(e.target.value)}
+                  className="w-full border border-slate-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                >
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.display_name} {m.room_label ? `(${m.room_label})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">তারিখ (Date)</label>
+                <input
+                  type="date"
+                  value={addMealDate}
+                  onChange={(e) => setAddMealDate(e.target.value)}
+                  className="w-full border border-slate-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">মিল স্লট (Slot)</label>
+                <select
+                  value={addMealSlotCode}
+                  onChange={(e) => setAddMealSlotCode(e.target.value)}
+                  className="w-full border border-slate-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                >
+                  <option value="breakfast">সকাল (Breakfast)</option>
+                  <option value="lunch">দুপুর (Lunch)</option>
+                  <option value="dinner">রাত (Dinner)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">মিল সংখ্যা (Quantity)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="10"
+                  step="0.5"
+                  value={addMealQuantity}
+                  onChange={(e) => setAddMealQuantity(e.target.value)}
+                  className="w-full border border-slate-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  ০ = মিল নেই, ০.৫ = আধা মিল, ১ = পূর্ণ মিল
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">নোট (Optional)</label>
+                <input
+                  value={addMealNote}
+                  onChange={(e) => setAddMealNote(e.target.value)}
+                  placeholder="যেমন: বাসায় থেকে খেয়েছে"
+                  className="w-full border border-slate-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                onClick={() => { setShowAddMealModal(false); setErrorMsg(''); }}
+                className="flex-1 py-2 text-xs font-semibold text-slate-600 border border-slate-200 rounded-xl hover:bg-slate-50"
+              >
+                বাতিল
+              </button>
+              <button
+                onClick={handleAddMeal}
+                disabled={submitting}
+                className="flex-1 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {submitting ? 'সংরক্ষণ হচ্ছে...' : 'মিল যোগ করুন ✓'}
+              </button>
+            </div>
           </div>
         </div>
       )}

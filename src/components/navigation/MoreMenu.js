@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 
-export default function MoreMenu({ activeMess, period, user, onRefresh }) {
+export default function MoreMenu({ activeMess, period, user, onRefresh, onSignOut }) {
   const [activeSection, setActiveSection] = useState('members'); // 'members' | 'rotation' | 'shopping' | 'notices' | 'inventory' | 'complaints' | 'settings'
 
   // Member Management State
@@ -17,6 +17,15 @@ export default function MoreMenu({ activeMess, period, user, onRefresh }) {
   const [memberRoom, setMemberRoom] = useState('');
   const [memberRole, setMemberRole] = useState('member');
   const [memberSubmitting, setMemberSubmitting] = useState(false);
+
+  // Invite Link Modal State
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteRole, setInviteRole] = useState('member');
+  const [inviteExpiresDays, setInviteExpiresDays] = useState(7);
+  const [inviteMaxUses, setInviteMaxUses] = useState(10);
+  const [generatedInviteUrl, setGeneratedInviteUrl] = useState('');
+  const [generatingInvite, setGeneratingInvite] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
   // Manager Rotation Schedule State
   const [rotationType, setRotationType] = useState('daily'); // 'daily' | 'monthly'
@@ -51,8 +60,11 @@ export default function MoreMenu({ activeMess, period, user, onRefresh }) {
   const [isMonthLocked, setIsMonthLocked] = useState(period?.status === 'closed');
 
   // Settings State
-  const [language, setLanguage] = useState('bn');
-  const [darkMode, setDarkMode] = useState(false);
+  const [messNameInput, setMessNameInput] = useState(activeMess?.name || '');
+  const [savingMessName, setSavingMessName] = useState(false);
+  const [darkMode, setDarkMode] = useState(
+    () => typeof window !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
 
   // 1. Fetch Members
   const fetchMembers = useCallback(async () => {
@@ -123,7 +135,67 @@ export default function MoreMenu({ activeMess, period, user, onRefresh }) {
     if (period) {
       setIsMonthLocked(period.status === 'closed');
     }
-  }, [fetchMembers, fetchShoppingList, fetchNotices, fetchInventory, fetchComplaints, period]);
+    if (activeMess?.name) {
+      setMessNameInput(activeMess.name);
+    }
+  }, [fetchMembers, fetchShoppingList, fetchNotices, fetchInventory, fetchComplaints, period, activeMess?.name]);
+
+  // Handle Update Mess Name
+  const handleUpdateMessName = async (e) => {
+    e.preventDefault();
+    const trimmed = messNameInput.trim();
+    if (trimmed.length < 2 || !activeMess?.id) {
+      alert('মেসের নাম কমপক্ষে ২ অক্ষরের হতে হবে');
+      return;
+    }
+
+    setSavingMessName(true);
+    try {
+      const res = await fetch(`/api/v1/messes/${activeMess.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || 'Failed to update mess name');
+
+      alert('মেসের নাম সফলভাবে পরিবর্তন হয়েছে!');
+      if (onRefresh) onRefresh();
+    } catch (err) {
+      alert('ত্রুটি: ' + err.message);
+    } finally {
+      setSavingMessName(false);
+    }
+  };
+
+  // Generate Invite Link
+  const handleGenerateInvite = async (e) => {
+    e.preventDefault();
+    if (!activeMess?.id) return;
+    setGeneratingInvite(true);
+    setCopiedInvite(false);
+    try {
+      const res = await fetch(`/api/v1/messes/${activeMess.id}/invites`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roleToAssign: inviteRole,
+          expiresInDays: Number(inviteExpiresDays) || 7,
+          maxUses: Number(inviteMaxUses) || 10,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || 'Failed to generate invite');
+
+      const token = data.data?.token;
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      setGeneratedInviteUrl(`${origin}/invite/${token}`);
+    } catch (err) {
+      alert('ত্রুটি: ' + err.message);
+    } finally {
+      setGeneratingInvite(false);
+    }
+  };
 
   // Handle Save / Edit Member
   const handleSaveMember = async (e) => {
@@ -428,24 +500,36 @@ export default function MoreMenu({ activeMess, period, user, onRefresh }) {
       {activeSection === 'members' && (
         <div className="space-y-3">
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between gap-2 mb-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">মেস সদস্য ব্যবস্থাপনা</h3>
                 <p className="text-[10px] text-slate-400">নাম, ফোন, রুম/সিট, যোগদান ও প্রস্থানের তারিখ</p>
               </div>
-              <button
-                onClick={() => {
-                  setEditingMember(null);
-                  setMemberName('');
-                  setMemberPhone('');
-                  setMemberRoom('');
-                  setMemberRole('member');
-                  setShowMemberModal(true);
-                }}
-                className="px-3.5 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 transition shadow-xs"
-              >
-                + নতুন সদস্য যোগ
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => {
+                    setGeneratedInviteUrl('');
+                    setCopiedInvite(false);
+                    setShowInviteModal(true);
+                  }}
+                  className="px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold rounded-xl hover:bg-blue-100 transition shadow-xs"
+                >
+                  🔗 ইনভাইট লিংক
+                </button>
+                <button
+                  onClick={() => {
+                    setEditingMember(null);
+                    setMemberName('');
+                    setMemberPhone('');
+                    setMemberRoom('');
+                    setMemberRole('member');
+                    setShowMemberModal(true);
+                  }}
+                  className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 transition shadow-xs"
+                >
+                  + নতুন সদস্য
+                </button>
+              </div>
             </div>
 
             {/* Active vs Inactive Tabs */}
@@ -877,12 +961,38 @@ export default function MoreMenu({ activeMess, period, user, onRefresh }) {
         </div>
       )}
 
-      {/* ─── 7. Settings, Month Lock & Language ─── */}
+      {/* ─── 7. Settings & Month Lock ─── */}
       {activeSection === 'settings' && (
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-4 text-xs">
           <div className="border-b pb-2">
             <h3 className="text-sm font-bold text-slate-900">মেস সেটিংস ও কন্ট্রোল</h3>
           </div>
+
+          {/* Mess Name Change */}
+          <form onSubmit={handleUpdateMessName} className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+            <label className="font-bold text-slate-800 text-xs block">
+              মেসের নাম পরিবর্তন (Mess Name)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={messNameInput}
+                onChange={(e) => setMessNameInput(e.target.value)}
+                placeholder="মেসের নাম লিখুন"
+                minLength={2}
+                maxLength={100}
+                required
+                className="flex-1 border border-slate-200 rounded-xl px-3 py-1.5 text-xs bg-white"
+              />
+              <button
+                type="submit"
+                disabled={savingMessName || messNameInput.trim() === (activeMess?.name || '').trim()}
+                className="px-3.5 py-1.5 bg-emerald-600 text-white rounded-xl font-bold text-xs hover:bg-emerald-700 disabled:opacity-50 transition"
+              >
+                {savingMessName ? 'সংরক্ষণ...' : 'সংরক্ষণ'}
+              </button>
+            </div>
+          </form>
 
           {/* Month Lock Feature (Requirement 9: Month close/lock korle ar edit kora jabe na) */}
           <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl space-y-2">
@@ -905,46 +1015,58 @@ export default function MoreMenu({ activeMess, period, user, onRefresh }) {
             </div>
           </div>
 
-          {/* Language Switch */}
-          <div className="flex items-center justify-between py-2 border-b">
-            <span className="font-bold text-slate-700">ভাষা (Language)</span>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                onClick={() => setLanguage('bn')}
-                className={`px-3 py-1 rounded-lg font-bold ${
-                  language === 'bn' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'
-                }`}
-              >
-                বাংলা
-              </button>
-              <button
-                type="button"
-                onClick={() => setLanguage('en')}
-                className={`px-3 py-1 rounded-lg font-bold ${
-                  language === 'en' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'
-                }`}
-              >
-                English
-              </button>
-            </div>
-          </div>
-
           {/* Dark Mode Switch */}
-          <div className="flex items-center justify-between py-2 border-b">
-            <span className="font-bold text-slate-700">ডার্ক মোড (Dark Mode)</span>
+          <div className="flex items-center justify-between py-3">
+            <div>
+              <span className="font-bold text-slate-700 block">ডার্ক মোড (Dark Mode)</span>
+              <span className="text-[10px] text-slate-400">{darkMode ? 'ডার্ক মোড চালু আছে' : 'লাইট মোড চালু আছে'}</span>
+            </div>
             <button
               type="button"
               onClick={() => {
-                setDarkMode(!darkMode);
-                alert(!darkMode ? 'ডার্ক মোড সক্রিয়' : 'লাইট মোড সক্রিয়');
+                const next = !darkMode;
+                setDarkMode(next);
+                if (next) {
+                  document.documentElement.classList.add('dark');
+                  localStorage.setItem('theme', 'dark');
+                } else {
+                  document.documentElement.classList.remove('dark');
+                  localStorage.setItem('theme', 'light');
+                }
               }}
-              className="px-3 py-1 bg-slate-100 rounded-lg font-bold"
+              className={`relative w-12 h-6 rounded-full transition-colors duration-300 focus:outline-none ${
+                darkMode ? 'bg-slate-700' : 'bg-slate-200'
+              }`}
+              aria-label="Toggle dark mode"
             >
-              {darkMode ? '🌙 Dark' : '☀️ Light'}
+              <span
+                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full shadow transition-transform duration-300 flex items-center justify-center text-[11px] ${
+                  darkMode ? 'translate-x-6 bg-white' : 'translate-x-0 bg-white'
+                }`}
+              >
+                {darkMode ? '🌙' : '☀️'}
+              </span>
             </button>
           </div>
+
+          {/* Sign Out */}
+          {user && onSignOut && (
+            <div className="flex items-center justify-between pt-3 border-t">
+              <div>
+                <span className="font-bold text-slate-700 block">অ্যাকাউন্ট লগ-আউট (Sign Out)</span>
+                <span className="text-[10px] text-slate-400">{user.email || user.name}</span>
+              </div>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="px-3.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl font-bold text-xs transition"
+              >
+                🚪 লগ-আউট
+              </button>
+            </div>
+          )}
         </div>
+        
       )}
 
       {/* Member Edit / Add Modal */}
@@ -1120,6 +1242,93 @@ export default function MoreMenu({ activeMess, period, user, onRefresh }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Invite Link Modal */}
+      {showInviteModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-3.5">
+            <div className="flex items-center justify-between border-b pb-2">
+              <h4 className="font-bold text-sm text-slate-900">🔗 মেস ইনভাইট লিংক (Invite Link)</h4>
+              <button
+                type="button"
+                onClick={() => setShowInviteModal(false)}
+                className="text-slate-400 hover:text-slate-700 font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleGenerateInvite} className="space-y-2.5 text-xs">
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">রোল (Role)</label>
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value)}
+                  className="w-full border rounded-lg p-2 text-xs"
+                >
+                  <option value="member">সাধারণ সদস্য (Member)</option>
+                  <option value="manager">ম্যানেজার (Manager)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-slate-600 font-medium mb-1">মেয়াদ (দিন)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="30"
+                    value={inviteExpiresDays}
+                    onChange={(e) => setInviteExpiresDays(e.target.value)}
+                    className="w-full border rounded-lg p-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-medium mb-1">সর্বোচ্চ ব্যবহার</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={inviteMaxUses}
+                    onChange={(e) => setInviteMaxUses(e.target.value)}
+                    className="w-full border rounded-lg p-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={generatingInvite}
+                className="w-full py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {generatingInvite ? 'তৈরি হচ্ছে...' : 'নতুন ইনভাইট লিংক তৈরি করুন'}
+              </button>
+            </form>
+
+            {generatedInviteUrl && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2 text-xs">
+                <p className="font-bold text-emerald-900">ইনভাইট লিংক তৈরি হয়েছে! নতুন সদস্যকে শেয়ার করুন:</p>
+                <input
+                  readOnly
+                  value={generatedInviteUrl}
+                  onClick={(e) => e.target.select()}
+                  className="w-full border border-emerald-200 rounded-lg p-2 text-[11px] bg-white font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(generatedInviteUrl);
+                    setCopiedInvite(true);
+                  }}
+                  className="w-full py-1.5 bg-slate-900 text-white rounded-lg font-bold text-xs hover:bg-black transition"
+                >
+                  {copiedInvite ? '✓ লিংক কপি হয়েছে!' : '📋 লিংক কপি করুন (Copy Link)'}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

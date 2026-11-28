@@ -76,7 +76,13 @@ export async function addSharedBillService({
       actorUserId,
     });
 
-    return { bill, allocations: computedAllocations };
+    const clientAllocations = computedAllocations.map((a) => ({
+      memberId: a.memberId,
+      amount: a.amount,
+      amountPaisa: a.amountPaisa ? a.amountPaisa.toString() : '0',
+    }));
+
+    return { bill, allocations: clientAllocations };
   });
 }
 

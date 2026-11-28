@@ -49,7 +49,7 @@ export default function CreateMessModal({ isOpen, onClose, onMessCreated }) {
     setError('');
 
     try {
-      const cleanToken = inviteToken.trim().split('/').pop();
+      const cleanToken = inviteToken.trim().replace(/\/+$/, '').split('/').pop().split('?')[0];
       const res = await fetch(`/api/v1/invites/${cleanToken}/accept`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -59,8 +59,11 @@ export default function CreateMessModal({ isOpen, onClose, onMessCreated }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || 'Failed to join mess');
 
+      if (data.data?.messId) {
+        localStorage.setItem('activeMessId', data.data.messId);
+      }
       alert('সফলভাবে মেসে যুক্ত হয়েছেন!');
-      window.location.reload();
+      window.location.href = data.data?.messId ? `/?messId=${data.data.messId}` : '/';
     } catch (err) {
       setError(err.message);
     } finally {
