@@ -355,6 +355,17 @@ export async function createMealOffRequest(
   return rows[0];
 }
 
+export async function getMealOffRequestForReview(client, { messId, requestId }) {
+  const { rows } = await client.query(
+    `SELECT id, meal_date, status
+     FROM meal_off_requests
+     WHERE id = $1 AND mess_id = $2
+     FOR UPDATE`,
+    [requestId, messId]
+  );
+  return rows[0] || null;
+}
+
 export async function reviewMealOffRequest(
   client,
   { messId, requestId, status, reviewerUserId }
@@ -362,7 +373,7 @@ export async function reviewMealOffRequest(
   const query = `
     UPDATE meal_off_requests
     SET status = $1, reviewed_by = $2, reviewed_at = now()
-    WHERE id = $3 AND mess_id = $4
+    WHERE id = $3 AND mess_id = $4 AND status = 'pending'
     RETURNING *;
   `;
   const { rows } = await client.query(query, [
@@ -374,33 +385,24 @@ export async function reviewMealOffRequest(
   const reviewed = rows[0];
 
   if (!reviewed) {
-    throw new Error('Meal off request not found');
+    const error = new Error('Meal-off request is missing or has already been reviewed');
+    error.code = 'REQUEST_NOT_PENDING';
+    error.status = 409;
+    throw error;
   }
 
-  // If approved, update or insert meal entry with quantity = 0
+  // An approved request must zero the billable self entry, not add a separate adjustment.
   if (status === 'approved') {
-    await client.query(
-      `
-      INSERT INTO meal_entries (
-        mess_id,
-        member_id,
-        meal_date,
-        meal_slot_id,
-        quantity,
-        entry_type,
-        note,
-        created_by,
-        updated_by
-      ) VALUES ($1, $2, $3, $4, 0.0, 'manager_adjustment', 'Approved meal-off request', $5, $5)
-      `,
-      [
-        messId,
-        reviewed.member_id,
-        reviewed.meal_date,
-        reviewed.meal_slot_id,
-        reviewerUserId,
-      ]
-    );
+    await recordMealEntry(client, {
+      messId,
+      memberId: reviewed.member_id,
+      mealDate: reviewed.meal_date,
+      mealSlotId: reviewed.meal_slot_id,
+      quantity: 0,
+      entryType: 'self',
+      note: 'Approved meal-off request',
+      actorUserId: reviewerUserId,
+    });
   }
 
   await recordAuditEvent(client, {
@@ -415,10 +417,23 @@ export async function reviewMealOffRequest(
   return reviewed;
 }
 
-export async function listMealOffRequests(client, messId, { status = null } = {}) {
+export async function listMealOffRequests(
+  client,
+  messId,
+  { status = null, memberId = null } = {}
+) {
   let query = `
     SELECT 
-      mor.*,
+      mor.id,
+      mor.mess_id,
+      mor.member_id,
+      to_char(mor.meal_date, 'YYYY-MM-DD') as meal_date,
+      mor.meal_slot_id,
+      mor.status,
+      mor.reason,
+      mor.requested_at,
+      mor.reviewed_by,
+      mor.reviewed_at,
       mm.display_name as member_name,
       ms.label as slot_label
     FROM meal_off_requests mor
@@ -429,8 +444,13 @@ export async function listMealOffRequests(client, messId, { status = null } = {}
   const params = [messId];
 
   if (status) {
-    query += ` AND mor.status = $2`;
+    query += ` AND mor.status = $${params.length + 1}`;
     params.push(status);
+  }
+
+  if (memberId) {
+    query += ` AND mor.member_id = $${params.length + 1}`;
+    params.push(memberId);
   }
 
   query += ` ORDER BY mor.meal_date DESC, mor.requested_at DESC;`;

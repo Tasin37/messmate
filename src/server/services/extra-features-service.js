@@ -64,6 +64,17 @@ export async function assignBazaarDutyService({ messId, actorUserId, memberId, d
     if (!actor || actor.status !== 'active') throw new Error('Not an active member');
     if (actor.role !== 'manager') throw new Error('Only managers can assign bazaar duty');
 
+    const targetMember = await client.query(
+      `SELECT id FROM mess_members WHERE id = $1 AND mess_id = $2 AND status = 'active'`,
+      [memberId, messId]
+    );
+    if (!targetMember.rows[0]) {
+      const error = new Error('Selected member is not active in this mess');
+      error.code = 'MEMBER_NOT_FOUND';
+      error.status = 400;
+      throw error;
+    }
+
     return assignBazaarDuty(client, {
       messId,
       memberId,

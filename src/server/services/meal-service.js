@@ -11,6 +11,7 @@ import {
   cancelMealPlan,
   getMemberMealTotals,
   createMealOffRequest,
+  getMealOffRequestForReview,
   reviewMealOffRequest,
   listMealOffRequests,
 } from '../repositories/meal-repository.js';
@@ -110,6 +111,28 @@ export async function requestMealOffService({
       throw error;
     }
 
+    const targetMember = await client.query(
+      `SELECT id FROM mess_members WHERE id = $1 AND mess_id = $2 AND status = 'active'`,
+      [memberId, messId]
+    );
+    if (!targetMember.rows[0]) {
+      const error = new Error('Selected member is not active in this mess');
+      error.code = 'MEMBER_NOT_FOUND';
+      error.status = 400;
+      throw error;
+    }
+
+    const targetSlot = await client.query(
+      `SELECT id FROM meal_slots WHERE id = $1 AND mess_id = $2 AND is_active = true`,
+      [mealSlotId, messId]
+    );
+    if (!targetSlot.rows[0]) {
+      const error = new Error('Selected meal slot is not active in this mess');
+      error.code = 'MEAL_SLOT_NOT_FOUND';
+      error.status = 400;
+      throw error;
+    }
+
     await assertPeriodOpen(client, messId, mealDate);
 
     return createMealOffRequest(client, {
@@ -139,11 +162,49 @@ export async function reviewMealOffService({
 
     assertPermission(actorMember.role, ACTIONS.APPROVE_MEAL_OFF);
 
+    const mealOffRequest = await getMealOffRequestForReview(client, {
+      messId,
+      requestId,
+    });
+    if (!mealOffRequest) {
+      const error = new Error('Meal-off request not found');
+      error.code = 'REQUEST_NOT_FOUND';
+      error.status = 404;
+      throw error;
+    }
+    if (mealOffRequest.status !== 'pending') {
+      const error = new Error('Meal-off request has already been reviewed');
+      error.code = 'REQUEST_NOT_PENDING';
+      error.status = 409;
+      throw error;
+    }
+
+    if (status === 'approved') {
+      await assertPeriodOpen(client, messId, mealOffRequest.meal_date);
+    }
+
     return reviewMealOffRequest(client, {
       messId,
       requestId,
       status,
       reviewerUserId: actorUserId,
+    });
+  });
+}
+
+export async function listMealOffRequestsService({ messId, actorUserId, status = null }) {
+  return withTransaction(async (client) => {
+    const actorMember = await getMemberByUserId(client, messId, actorUserId);
+    if (!actorMember || actorMember.status !== 'active') {
+      const error = new Error('User is not an active member of this mess');
+      error.code = 'UNAUTHORIZED';
+      error.status = 403;
+      throw error;
+    }
+
+    return listMealOffRequests(client, messId, {
+      status,
+      memberId: actorMember.role === 'manager' ? null : actorMember.id,
     });
   });
 }

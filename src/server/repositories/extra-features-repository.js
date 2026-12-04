@@ -57,7 +57,7 @@ export async function assignBazaarDuty(client, { messId, memberId, dutyDate, not
     INSERT INTO bazaar_roster (mess_id, member_id, duty_date, note)
     VALUES ($1, $2, $3, $4)
     ON CONFLICT (mess_id, duty_date)
-    DO UPDATE SET member_id = $2, note = $4
+    DO UPDATE SET member_id = $2, note = $4, status = 'assigned'
     RETURNING *;
   `;
   const { rows } = await client.query(query, [messId, memberId, dutyDate, note]);
@@ -77,7 +77,16 @@ export async function assignBazaarDuty(client, { messId, memberId, dutyDate, not
 
 export async function listBazaarRoster(client, messId, { startDate, endDate } = {}) {
   let query = `
-    SELECT br.*, mm.display_name as member_name, mm.room_label
+    SELECT
+      br.id,
+      br.mess_id,
+      br.member_id,
+      to_char(br.duty_date, 'YYYY-MM-DD') as duty_date,
+      br.note,
+      br.status,
+      br.created_at,
+      mm.display_name as member_name,
+      mm.room_label
     FROM bazaar_roster br
     JOIN mess_members mm ON br.member_id = mm.id
     WHERE br.mess_id = $1

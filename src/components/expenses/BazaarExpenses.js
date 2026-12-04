@@ -15,6 +15,8 @@ export default function BazaarExpenses({ activeMess, period, onExpenseAdded }) {
   const [categories, setCategories] = useState([]);
   const [members, setMembers] = useState([]);
   const [roster, setRoster] = useState([]);
+  const [rosterError, setRosterError] = useState('');
+  const [rosterLoading, setRosterLoading] = useState(false);
 
   // Form states for new expense
   const [expenseTitle, setExpenseTitle] = useState('');
@@ -30,6 +32,7 @@ export default function BazaarExpenses({ activeMess, period, onExpenseAdded }) {
   const [rosterNote, setRosterNote] = useState('');
 
   const messId = activeMess?.id;
+  const canAssignRoster = activeMess?.user_role === 'manager';
   const now = new Date();
   const periodYear = Number(period?.year || now.getUTCFullYear());
   const periodMonth = Number(period?.month || now.getUTCMonth() + 1);
@@ -78,14 +81,20 @@ export default function BazaarExpenses({ activeMess, period, onExpenseAdded }) {
 
   const fetchRoster = useCallback(async () => {
     if (!messId) return;
+    setRosterLoading(true);
     try {
       const res = await fetch(`/api/v1/messes/${messId}/bazaar-roster`);
       const data = await res.json();
-      if (data.data) {
-        setRoster(data.data);
+      if (!res.ok) {
+        throw new Error(data.error?.message || 'রোস্টার লোড করা যায়নি');
       }
+      setRoster(data.data || []);
+      setRosterError('');
     } catch (err) {
       console.error('Failed to load roster:', err);
+      setRosterError(err.message || 'রোস্টার লোড করা যায়নি');
+    } finally {
+      setRosterLoading(false);
     }
   }, [messId]);
 
@@ -193,7 +202,9 @@ export default function BazaarExpenses({ activeMess, period, onExpenseAdded }) {
     }
   };
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: activeMess?.timezone || 'Asia/Dhaka',
+  }).format(new Date());
 
   return (
     <div className="space-y-4">
@@ -298,23 +309,46 @@ export default function BazaarExpenses({ activeMess, period, onExpenseAdded }) {
                 <h3 className="text-sm font-bold text-slate-900">বাজার করার রোস্টার শিডিউল</h3>
                 <p className="text-[10px] text-slate-400">কার কোনদিন বাজার করার পালা (Roster)</p>
               </div>
-              <button
-                onClick={() => setShowAddRosterModal(true)}
-                className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition"
-              >
-                + রোস্টার সেট করুন
-              </button>
+              {canAssignRoster && (
+                <button
+                  onClick={() => setShowAddRosterModal(true)}
+                  className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition"
+                >
+                  + রোস্টার সেট করুন
+                </button>
+              )}
             </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs divide-y divide-slate-100">
-            {roster.length === 0 ? (
+            {rosterError && (
+              <p role="alert" className="m-3 text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2">
+                {rosterError}
+              </p>
+            )}
+            {rosterLoading ? (
+              <div className="p-8 text-center text-xs text-slate-400">রোস্টার লোড হচ্ছে...</div>
+            ) : roster.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400">
-                রোস্টার তৈরি করা হয়নি। &quot;+ রোস্টার সেট করুন&quot; ক্লিক করুন।
+                রোস্টার তৈরি করা হয়নি।
+                {canAssignRoster && ' “+ রোস্টার সেট করুন” ক্লিক করুন।'}
               </div>
             ) : (
               roster.map((r) => {
-                const isToday = r.duty_date === todayStr;
+                const dutyDate = String(r.duty_date).slice(0, 10);
+                const isToday = dutyDate === todayStr;
+                const isPast = dutyDate < todayStr;
+                const statusLabel = r.status === 'completed'
+                  ? 'সম্পন্ন'
+                  : r.status === 'missed'
+                    ? 'বাজার হয়নি'
+                    : r.status === 'swapped'
+                      ? 'পালা বদল'
+                      : isToday
+                        ? 'আজকের বাজার (Today)'
+                        : isPast
+                          ? 'অতীতের পালা'
+                          : 'আসন্ন (Upcoming)';
                 return (
                   <div key={r.id} className="p-3.5 flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -324,7 +358,7 @@ export default function BazaarExpenses({ activeMess, period, onExpenseAdded }) {
                       <div>
                         <p className="text-xs font-bold text-slate-900">{r.member_name}</p>
                         <p className="text-[10px] text-slate-400">
-                          {r.room_label ? `রুম: ${r.room_label} • ` : ''}তারিখ: {r.duty_date}
+                          {r.room_label ? `রুম: ${r.room_label} • ` : ''}তারিখ: {dutyDate}
                           {r.note ? ` • ${r.note}` : ''}
                         </p>
                       </div>
@@ -334,7 +368,7 @@ export default function BazaarExpenses({ activeMess, period, onExpenseAdded }) {
                         isToday ? 'bg-amber-100 text-amber-900 animate-pulse' : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      {isToday ? 'আজকের বাজার (Today)' : 'আসন্ন (Upcoming)'}
+                      {statusLabel}
                     </span>
                   </div>
                 );
@@ -467,7 +501,7 @@ export default function BazaarExpenses({ activeMess, period, onExpenseAdded }) {
       )}
 
       {/* ─── Add Roster Modal ─── */}
-      {showAddRosterModal && (
+      {showAddRosterModal && canAssignRoster && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-3.5">
             <h4 className="font-bold text-sm text-slate-900 border-b pb-2">বাজারের রোস্টার নির্ধারণ</h4>

@@ -2,13 +2,15 @@ import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { auth } from '@/lib/auth/auth';
 import { z } from 'zod';
-import { requestMealOffService } from '@/server/services/meal-service';
-import { listMealOffRequests } from '@/server/repositories/meal-repository';
-import { withTransaction } from '@/lib/db';
+import { mealPlanDateSchema } from '@/lib/validation/schemas';
+import {
+  listMealOffRequestsService,
+  requestMealOffService,
+} from '@/server/services/meal-service';
 
 const createMealOffSchema = z.object({
   memberId: z.string().uuid(),
-  mealDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  mealDate: mealPlanDateSchema,
   mealSlotId: z.string().uuid(),
   reason: z.string().max(255).optional(),
 });
@@ -25,17 +27,21 @@ export async function GET(request, { params }) {
     }
 
     const { searchParams } = new URL(request.url);
-    const status = searchParams.get('status') || null;
-
-    const data = await withTransaction((client) =>
-      listMealOffRequests(client, messId, { status })
-    );
+    const statusParam = searchParams.get('status');
+    const status = statusParam
+      ? z.enum(['pending', 'approved', 'rejected', 'cancelled']).parse(statusParam)
+      : null;
+    const data = await listMealOffRequestsService({
+      messId,
+      actorUserId: session.user.id,
+      status,
+    });
 
     return NextResponse.json({ data });
   } catch (err) {
     return NextResponse.json(
       { error: { code: err.code || 'SERVER_ERROR', message: err.message } },
-      { status: err.status || 500 }
+      { status: err.status || (err.name === 'ZodError' ? 400 : 500) }
     );
   }
 }
@@ -64,7 +70,7 @@ export async function POST(request, { params }) {
   } catch (err) {
     return NextResponse.json(
       { error: { code: err.code || 'VALIDATION_ERROR', message: err.message } },
-      { status: err.status || 400 }
+      { status: err.status || (err.name === 'ZodError' ? 400 : 500) }
     );
   }
 }

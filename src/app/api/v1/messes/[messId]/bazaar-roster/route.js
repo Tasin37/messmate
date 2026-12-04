@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { auth } from '@/lib/auth/auth';
 import { z } from 'zod';
+import { mealPlanDateSchema } from '@/lib/validation/schemas';
 import {
   assignBazaarDutyService,
   listBazaarRosterService,
@@ -9,7 +10,7 @@ import {
 
 const assignDutySchema = z.object({
   memberId: z.string().uuid(),
-  dutyDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dutyDate: mealPlanDateSchema,
   note: z.string().max(255).optional(),
 });
 
@@ -33,7 +34,7 @@ export async function GET(request, { params }) {
     });
     return NextResponse.json({ data });
   } catch (err) {
-    return NextResponse.json({ error: { code: err.code || 'SERVER_ERROR', message: err.message } }, { status: 500 });
+    return NextResponse.json({ error: { code: err.code || 'SERVER_ERROR', message: err.message } }, { status: err.status || 500 });
   }
 }
 
@@ -56,6 +57,10 @@ export async function POST(request, { params }) {
 
     return NextResponse.json({ data: roster }, { status: 201 });
   } catch (err) {
-    return NextResponse.json({ error: { code: err.code || 'VALIDATION_ERROR', message: err.message } }, { status: 400 });
+    const isValidationError = err.name === 'ZodError';
+    return NextResponse.json(
+      { error: { code: err.code || (isValidationError ? 'VALIDATION_ERROR' : 'SERVER_ERROR'), message: err.message } },
+      { status: err.status || (isValidationError ? 400 : 500) }
+    );
   }
 }

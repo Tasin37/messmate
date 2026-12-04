@@ -59,6 +59,10 @@ export default function MealSheet({ activeMess, period, lastMealDate, onMealUpda
   // Meal off modal state
   const [mealOffMemberId, setMealOffMemberId] = useState('');
   const [mealOffReason, setMealOffReason] = useState('');
+  const [mealOffRequests, setMealOffRequests] = useState([]);
+  const [mealOffError, setMealOffError] = useState('');
+  const [mealOffSubmitting, setMealOffSubmitting] = useState(false);
+  const [reviewingMealOffId, setReviewingMealOffId] = useState('');
 
   const messId = activeMess?.id;
   const isManager = activeMess?.user_role === 'manager';
@@ -74,13 +78,16 @@ export default function MealSheet({ activeMess, period, lastMealDate, onMealUpda
         if (data.data[0]) {
           setAddMealMemberId((prev) => prev || data.data[0].id);
           setGuestHostId((prev) => prev || data.data[0].id);
-          setMealOffMemberId((prev) => prev || data.data[0].id);
+          setMealOffMemberId((prev) => {
+            if (isManager) return prev || data.data[0].id;
+            return activeMess?.member_id || '';
+          });
         }
       }
     } catch (err) {
       console.error('Failed to fetch members:', err);
     }
-  }, [messId]);
+  }, [messId, isManager, activeMess?.member_id]);
 
   // 2. Fetch meals for date
   const fetchMealsForDate = useCallback(async () => {
@@ -135,6 +142,24 @@ export default function MealSheet({ activeMess, period, lastMealDate, onMealUpda
     }
   }, [messId, isManager]);
 
+  const fetchMealOffRequests = useCallback(async () => {
+    if (!messId) return;
+    try {
+      const query = isManager ? '?status=pending' : '';
+      const res = await fetch(
+        `/api/v1/messes/${messId}/meal-off-requests${query}`
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message || 'মিল বন্ধের আবেদনের তালিকা লোড করা যায়নি');
+      }
+      setMealOffRequests(data.data || []);
+      setMealOffError('');
+    } catch (err) {
+      setMealOffError(err.message || 'মিল বন্ধের আবেদনের তালিকা লোড করা যায়নি');
+    }
+  }, [messId, isManager]);
+
   useEffect(() => {
     let cancelled = false;
     Promise.resolve().then(() => {
@@ -175,6 +200,16 @@ export default function MealSheet({ activeMess, period, lastMealDate, onMealUpda
       cancelled = true;
     };
   }, [fetchManagerMealPlans, isManager]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) fetchMealOffRequests();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchMealOffRequests]);
 
   // Find slot ID by code
   const currentSlotObj = slots.find((s) => s.code === activeSlot) || slots[0];
@@ -303,6 +338,8 @@ export default function MealSheet({ activeMess, period, lastMealDate, onMealUpda
     const targetSlot = currentSlotObj;
     if (!targetSlot) return;
 
+    setMealOffSubmitting(true);
+    setMealOffError('');
     try {
       const res = await fetch(`/api/v1/messes/${activeMess.id}/meal-off-requests`, {
         method: 'POST',
@@ -314,14 +351,51 @@ export default function MealSheet({ activeMess, period, lastMealDate, onMealUpda
           reason: mealOffReason || 'ব্যক্তিগত কারণ',
         }),
       });
-
-      if (res.ok) {
-        alert('মিল বন্ধের আবেদন সফলভাবে পাঠানো হয়েছে!');
-        setShowMealOffModal(false);
-        if (onMealUpdated) onMealUpdated();
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message || 'আবেদন পাঠানো যায়নি');
       }
+
+      alert('মিল বন্ধের আবেদন সফলভাবে পাঠানো হয়েছে!');
+      setShowMealOffModal(false);
+      setMealOffReason('');
+      await fetchMealOffRequests();
+      if (onMealUpdated) onMealUpdated();
     } catch (err) {
-      alert('আবেদন পাঠাতে ত্রুটি: ' + err.message);
+      setMealOffError(err.message || 'আবেদন পাঠাতে ত্রুটি হয়েছে');
+    } finally {
+      setMealOffSubmitting(false);
+    }
+  };
+
+  const reviewMealOff = async (request, status) => {
+    if (!messId || !isManager) return;
+
+    setReviewingMealOffId(request.id);
+    setMealOffError('');
+    try {
+      const res = await fetch(
+        `/api/v1/messes/${messId}/meal-off-requests/${request.id}/review`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message || 'আবেদনটি পর্যালোচনা করা যায়নি');
+      }
+
+      await fetchMealOffRequests();
+      if (status === 'approved' && String(request.meal_date).slice(0, 10) === selectedDate) {
+        await fetchMealsForDate();
+      }
+      if (onMealUpdated) onMealUpdated();
+    } catch (err) {
+      setMealOffError(err.message || 'আবেদনটি পর্যালোচনা করা যায়নি');
+    } finally {
+      setReviewingMealOffId('');
     }
   };
 
@@ -713,6 +787,88 @@ export default function MealSheet({ activeMess, period, lastMealDate, onMealUpda
         </section>
       )}
 
+      {isManager ? (
+        <section className="bg-white rounded-2xl border border-amber-200 shadow-2xs overflow-hidden">
+          <div className="p-3.5 bg-amber-50 border-b border-amber-100">
+            <h3 className="text-sm font-bold text-amber-950">
+              মিল বন্ধের আবেদন (Manager review)
+            </h3>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {mealOffError && (
+              <p role="alert" className="m-3 text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2">
+                {mealOffError}
+              </p>
+            )}
+            {mealOffRequests.length === 0 ? (
+              <p className="p-4 text-xs text-slate-500">কোনো pending আবেদন নেই।</p>
+            ) : (
+              mealOffRequests.map((request) => {
+                const isReviewing = reviewingMealOffId === request.id;
+                return (
+                  <div
+                    key={request.id}
+                    className="p-3.5 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">
+                        {request.member_name} · {request.slot_label}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {String(request.meal_date).slice(0, 10)}
+                        {request.reason ? ` · ${request.reason}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => reviewMealOff(request, 'approved')}
+                        disabled={Boolean(reviewingMealOffId)}
+                        className="rounded-lg bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50"
+                      >
+                        {isReviewing ? 'পর্যালোচনা হচ্ছে...' : 'অনুমোদন'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => reviewMealOff(request, 'rejected')}
+                        disabled={Boolean(reviewingMealOffId)}
+                        className="rounded-lg bg-slate-200 px-3 py-2 text-[11px] font-bold text-slate-700 disabled:opacity-50"
+                      >
+                        প্রত্যাখ্যান
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+      ) : mealOffRequests.length > 0 && (
+        <section className="bg-white rounded-2xl border border-amber-200 shadow-2xs overflow-hidden">
+          <div className="p-3.5 bg-amber-50 border-b border-amber-100">
+            <h3 className="text-sm font-bold text-amber-950">আমার মিল বন্ধের আবেদন</h3>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {mealOffRequests.map((request) => (
+              <div key={request.id} className="p-3.5 flex items-center justify-between gap-3">
+                <p className="text-xs text-slate-700">
+                  {String(request.meal_date).slice(0, 10)} · {request.slot_label}
+                </p>
+                <span className="text-[11px] font-bold text-amber-800">
+                  {request.status === 'pending'
+                    ? 'অপেক্ষমাণ'
+                    : request.status === 'approved'
+                      ? 'অনুমোদিত'
+                      : request.status === 'rejected'
+                        ? 'প্রত্যাখ্যাত'
+                        : 'বাতিল'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Member Meal Stepper List */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="p-3 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between text-xs font-bold text-slate-600">
@@ -962,20 +1118,23 @@ export default function MealSheet({ activeMess, period, lastMealDate, onMealUpda
               মিল বন্ধের আবেদন (Meal-Off Request)
             </h4>
             <div className="space-y-2 text-xs">
-              <div>
-                <label className="block text-slate-600 font-medium mb-1">সদস্য (Member)</label>
-                <select
-                  value={mealOffMemberId}
-                  onChange={(e) => setMealOffMemberId(e.target.value)}
-                  className="w-full border border-slate-200 rounded-lg p-2"
-                >
-                  {members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.display_name} {m.room_label ? `(${m.room_label})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {isManager && (
+                <div>
+                  <label className="block text-slate-600 font-medium mb-1">সদস্য (Member)</label>
+                  <select
+                    value={mealOffMemberId}
+                    onChange={(e) => setMealOffMemberId(e.target.value)}
+                    className="w-full border border-slate-200 rounded-lg p-2"
+                    required
+                  >
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.display_name} {m.room_label ? `(${m.room_label})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block text-slate-600 font-medium mb-1">তারিখ (Date)</label>
                 <input
@@ -995,18 +1154,25 @@ export default function MealSheet({ activeMess, period, lastMealDate, onMealUpda
                 />
               </div>
             </div>
+            {mealOffError && (
+              <p role="alert" className="text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2">
+                {mealOffError}
+              </p>
+            )}
             <div className="flex gap-2 pt-2">
               <button
                 onClick={() => setShowMealOffModal(false)}
+                disabled={mealOffSubmitting}
                 className="flex-1 py-2 text-xs font-semibold text-slate-600 border rounded-xl"
               >
                 বাতিল
               </button>
               <button
                 onClick={handleMealOff}
-                className="flex-1 py-2 text-xs font-bold bg-amber-600 text-white rounded-xl hover:bg-amber-700"
+                disabled={mealOffSubmitting || !mealOffMemberId || !currentSlotObj}
+                className="flex-1 py-2 text-xs font-bold bg-amber-600 text-white rounded-xl hover:bg-amber-700 disabled:opacity-50"
               >
-                আবেদন পাঠান
+                {mealOffSubmitting ? 'পাঠানো হচ্ছে...' : 'আবেদন পাঠান'}
               </button>
             </div>
           </div>
