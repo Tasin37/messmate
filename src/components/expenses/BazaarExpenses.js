@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 
-export default function BazaarExpenses({ activeMess, onExpenseAdded }) {
+export default function BazaarExpenses({ activeMess, period, onExpenseAdded }) {
   const [activeSubTab, setActiveSubTab] = useState('list'); // 'list' | 'roster'
   const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
   const [showAddRosterModal, setShowAddRosterModal] = useState(false);
@@ -30,14 +30,25 @@ export default function BazaarExpenses({ activeMess, onExpenseAdded }) {
   const [rosterNote, setRosterNote] = useState('');
 
   const messId = activeMess?.id;
+  const now = new Date();
+  const periodYear = Number(period?.year || now.getUTCFullYear());
+  const periodMonth = Number(period?.month || now.getUTCMonth() + 1);
+  const periodStartDate = `${periodYear}-${String(periodMonth).padStart(2, '0')}-01`;
+  const periodEndDate = new Date(Date.UTC(periodYear, periodMonth, 0))
+    .toISOString()
+    .slice(0, 10);
 
   // Fetch categories, members, expenses, and roster
   const fetchExpensesAndCategories = useCallback(async () => {
     if (!messId) return;
     setLoading(true);
     try {
+      const expenseDateParams = new URLSearchParams({
+        startDate: periodStartDate,
+        endDate: periodEndDate,
+      });
       const [expRes, catRes, memRes] = await Promise.all([
-        fetch(`/api/v1/messes/${messId}/expenses`),
+        fetch(`/api/v1/messes/${messId}/expenses?${expenseDateParams.toString()}`),
         fetch(`/api/v1/messes/${messId}/categories`),
         fetch(`/api/v1/messes/${messId}/members?status=active`),
       ]);
@@ -63,7 +74,7 @@ export default function BazaarExpenses({ activeMess, onExpenseAdded }) {
     } finally {
       setLoading(false);
     }
-  }, [messId]);
+  }, [messId, periodStartDate, periodEndDate]);
 
   const fetchRoster = useCallback(async () => {
     if (!messId) return;
@@ -91,6 +102,12 @@ export default function BazaarExpenses({ activeMess, onExpenseAdded }) {
   }, [fetchExpensesAndCategories, fetchRoster]);
 
   const totalBazar = expenses.reduce((s, e) => s + parseFloat(e.amount || 0), 0);
+  const isCurrentPeriod =
+    periodYear === now.getUTCFullYear() &&
+    periodMonth === now.getUTCMonth() + 1;
+  const bazaarPeriodLabel = isCurrentPeriod
+    ? 'চলতি মাস'
+    : `${periodYear} সালের ${periodMonth} নং মাস`;
 
   const handleImageChange = (e) => {
     const file = e.target.files[0];
@@ -208,7 +225,9 @@ export default function BazaarExpenses({ activeMess, onExpenseAdded }) {
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
             <div className="flex items-center justify-between mb-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">চলতি মাসের মোট বাজার</h3>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {bazaarPeriodLabel} মোট বাজার
+                </h3>
                 <p className="text-[10px] text-slate-400">মিল রেটের প্রধান অংশ (Total Bazaar)</p>
               </div>
               <button

@@ -267,7 +267,11 @@ export default function Home() {
             )}
 
             {activeTab === 'bazaar' && (
-              <BazaarExpenses activeMess={activeMess} onExpenseAdded={() => setRefreshKey((k) => k + 1)} />
+              <BazaarExpenses
+                activeMess={activeMess}
+                period={period}
+                onExpenseAdded={() => setRefreshKey((k) => k + 1)}
+              />
             )}
 
             {activeTab === 'hisab' && (
