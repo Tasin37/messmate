@@ -509,12 +509,12 @@ export default function MoreMenu({ activeMess, period, user, onRefresh, onSignOu
       {activeSection === 'members' && (
         <div className="space-y-3">
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex flex-col gap-2 mb-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">মেস সদস্য ব্যবস্থাপনা</h3>
                 <p className="text-[10px] text-slate-400">নাম, ফোন, রুম/সিট, যোগদান ও প্রস্থানের তারিখ</p>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <button
                   onClick={() => {
                     setGeneratedInviteUrl('');
@@ -768,19 +768,19 @@ export default function MoreMenu({ activeMess, period, user, onRefresh, onSignOu
             <p className="text-[10px] text-slate-400">যে কোনো সদস্য প্রয়োজনীয় জিনিস যোগ করতে পারেন</p>
           </div>
 
-          <form onSubmit={handleAddShoppingItem} className="flex gap-2">
+          <form onSubmit={handleAddShoppingItem} className="grid grid-cols-2 gap-2 sm:flex">
             <input
               placeholder="পণ্যের নাম (যেমন: সরিষার তেল, চিনি)"
               value={newShoppingItem}
               onChange={(e) => setNewShoppingItem(e.target.value)}
-              className="flex-1 border rounded-xl p-2 text-xs"
+              className="col-span-2 min-w-0 border rounded-xl p-2 text-xs sm:col-span-1 sm:flex-1"
               required
             />
             <input
               placeholder="পরিমাণ"
               value={newShoppingQty}
               onChange={(e) => setNewShoppingQty(e.target.value)}
-              className="w-20 border rounded-xl p-2 text-xs"
+              className="w-full min-w-0 border rounded-xl p-2 text-xs sm:w-20"
             />
             <button
               type="submit"

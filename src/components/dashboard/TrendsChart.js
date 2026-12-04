@@ -17,7 +17,7 @@ export default function TrendsChart({ days: propDays }) {
   const maxMeals = Math.max(...days.map((d) => d.meals || 1), 1);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-4">
+    <div className="bg-white rounded-2xl border border-slate-200 px-4 pt-4 pb-8 shadow-2xs space-y-4">
       <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
         <div>
           <h3 className="text-xs font-bold text-slate-900">দৈনিক খরচ ও মিল ট্রেন্ড (Daily Trend)</h3>
