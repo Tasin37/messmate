@@ -50,6 +50,10 @@ transport, preserve these service contracts and authorization rules.
 
   GET/POST                `/messes/:messId/payments`                       List/record payment
 
+  GET/POST                `/messes/:messId/notifications`                  List own notifications / send a payment reminder
+
+  PATCH                   `/messes/:messId/notifications/:notificationId`  Mark own notification as read
+
   GET                     `/messes/:messId/settlements/:periodId`          Get statements
 
   POST                    `/messes/:messId/periods/:periodId/close`        Close month

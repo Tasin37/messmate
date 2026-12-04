@@ -28,6 +28,8 @@ export default function HisabPanel({ activeMess, period, user }) {
   const [paymentMethod, setPaymentMethod] = useState('bkash');
   const [paymentRef, setPaymentRef] = useState('');
   const [paymentNote, setPaymentNote] = useState('');
+  const [reminderSendingMemberId, setReminderSendingMemberId] = useState('');
+  const [reminderFeedback, setReminderFeedback] = useState(null);
 
   const messId = activeMess?.id;
   const periodId = period?.id;
@@ -214,11 +216,36 @@ export default function HisabPanel({ activeMess, period, user }) {
     window.open(`/api/v1/messes/${activeMess.id}/reports/${period.id}`, '_blank');
   };
 
-  // Payment Reminder helper
-  const handleSendReminder = (memberName, dueAmount) => {
-    const text = `আসসালামু আলাইকুম ${memberName}, messmate এ চলতি মাসের আপনার বাকি রয়েছে ৳${dueAmount}। অনুগ্রহ করে দ্রুত পরিশোধ করুন। ধন্যবাদ!`;
-    navigator.clipboard?.writeText(text);
-    alert(`রিমাইন্ডার মেসেজ ক্লিপবোর্ডে কপি হয়েছে এবং মেস নোটিফিকেশনে সংরক্ষিত হয়েছে!\n\n"${text}"`);
+  const handleSendReminder = async (memberId, memberName) => {
+    if (!activeMess?.id || !period?.id) return;
+    setReminderSendingMemberId(memberId);
+    setReminderFeedback(null);
+    try {
+      const res = await fetch(`/api/v1/messes/${activeMess.id}/notifications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ memberId, periodId: period.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message || 'রিমাইন্ডার পাঠানো যায়নি');
+      }
+
+      setReminderFeedback({
+        memberId,
+        message: `${memberName}-কে ৳${data.data.amount} বকেয়ার নোটিফিকেশন পাঠানো হয়েছে।`,
+        isError: false,
+      });
+      await fetchSettlement();
+    } catch (err) {
+      setReminderFeedback({
+        memberId,
+        message: err.message || 'রিমাইন্ডার পাঠানো যায়নি',
+        isError: true,
+      });
+    } finally {
+      setReminderSendingMemberId('');
+    }
   };
 
   return (
@@ -319,11 +346,20 @@ export default function HisabPanel({ activeMess, period, user }) {
                 const bazaarCredit = parseFloat(m.expense_credit || 0).toFixed(2);
                 const bazaarMinusMeal = parseFloat(bazaarCredit) - parseFloat(mealCharge);
                 const bazaarMinusMealFormatted = `${bazaarMinusMeal < 0 ? '-' : ''}৳${Math.abs(bazaarMinusMeal).toFixed(2)}`;
-                const isDue = bazaarMinusMeal < -0.005;
-                const isAdvance = bazaarMinusMeal > 0.005;
-                const absBalance = Math.abs(bazaarMinusMeal).toFixed(2);
+                const balance =
+                  parseFloat(m.meal_charge || 0) +
+                  parseFloat(m.shared_bill_charge || 0) +
+                  parseFloat(m.other_charges || 0) -
+                  parseFloat(m.expense_credit || 0) -
+                  parseFloat(m.payments_total || 0);
+                const isDue = balance > 0.005;
+                const isAdvance = balance < -0.005;
+                const absBalance = Math.abs(balance).toFixed(2);
                 const totalDeposit = parseFloat(m.payments_total || 0).toFixed(2);
                 const totalCredits = (parseFloat(bazaarCredit) + parseFloat(totalDeposit)).toFixed(2);
+                const canSendReminder =
+                  activeMess?.user_role === 'manager' &&
+                  members.some((member) => member.id === m.member_id);
 
                 return (
                   <div key={m.member_id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3">
@@ -390,13 +426,29 @@ export default function HisabPanel({ activeMess, period, user }) {
                     </div>
 
                     {/* Send Reminder Action if Due */}
-                    {isDue && (
-                      <button
-                        onClick={() => handleSendReminder(m.display_name, absBalance)}
-                        className="w-full py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5"
-                      >
-                        <span>🔔</span> বাকি পরিশোধের রিমাইন্ডার পাঠান (Send Reminder)
-                      </button>
+                    {isDue && canSendReminder && (
+                      <div className="space-y-1.5">
+                        <button
+                          onClick={() => handleSendReminder(m.member_id, m.display_name)}
+                          disabled={Boolean(reminderSendingMemberId)}
+                          className="w-full py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        >
+                          <span>🔔</span>
+                          {reminderSendingMemberId === m.member_id
+                            ? 'নোটিফিকেশন পাঠানো হচ্ছে...'
+                            : 'বাকি পরিশোধের রিমাইন্ডার পাঠান'}
+                        </button>
+                        {reminderFeedback?.memberId === m.member_id && (
+                          <p
+                            role={reminderFeedback.isError ? 'alert' : 'status'}
+                            className={`text-xs ${
+                              reminderFeedback.isError ? 'text-red-700' : 'text-emerald-700'
+                            }`}
+                          >
+                            {reminderFeedback.message}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
                 );

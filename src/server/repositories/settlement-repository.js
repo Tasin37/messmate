@@ -77,7 +77,7 @@ export async function calculatePeriodSettlement(client, { messId, periodId, calc
 
     const balanceInfo = calculateMemberBalance({
       mealCharge: mealInfo.charge,
-      sharedBillCharge: '0.00',
+      sharedBillCharge,
       otherCharges: '0.00',
       expenseCredit,
       paymentsTotal,
