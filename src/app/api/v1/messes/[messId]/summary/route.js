@@ -9,6 +9,8 @@ import { fromPaisa, toPaisa } from '@/lib/money/paisa';
 export async function GET(request, { params }) {
   try {
     const { messId } = await params;
+    const { searchParams } = new URL(request.url);
+    const requestedPeriodId = searchParams.get('periodId');
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session?.user) {
       return NextResponse.json({ error: { code: 'UNAUTHORIZED', message: 'Sign-in required' } }, { status: 401 });
@@ -21,32 +23,59 @@ export async function GET(request, { params }) {
 
       const mess = await getMessById(client, messId);
 
-      // 2. Fetch or create current open period
+      // 2. Fetch the requested period, or the current open period by default
       const now = new Date();
       const currentYear = now.getUTCFullYear();
       const currentMonth = now.getUTCMonth() + 1;
 
-      let periodRow = (
-        await client.query(
-          `SELECT * FROM accounting_periods WHERE mess_id = $1 AND year = $2 AND month = $3`,
-          [messId, currentYear, currentMonth]
-        )
-      ).rows[0];
-
-      if (!periodRow) {
+      let periodRow;
+      if (requestedPeriodId) {
         periodRow = (
           await client.query(
-            `INSERT INTO accounting_periods (mess_id, year, month, status) VALUES ($1, $2, $3, 'open')
-             ON CONFLICT (mess_id, year, month) DO UPDATE SET mess_id = $1 RETURNING *`,
+            `SELECT * FROM accounting_periods WHERE mess_id = $1 AND id = $2`,
+            [messId, requestedPeriodId]
+          )
+        ).rows[0];
+        if (!periodRow) {
+          const error = new Error('Accounting period not found for this mess');
+          error.code = 'PERIOD_NOT_FOUND';
+          error.status = 404;
+          throw error;
+        }
+      } else {
+        periodRow = (
+          await client.query(
+            `SELECT * FROM accounting_periods WHERE mess_id = $1 AND year = $2 AND month = $3`,
             [messId, currentYear, currentMonth]
           )
         ).rows[0];
+
+        if (!periodRow) {
+          periodRow = (
+            await client.query(
+              `INSERT INTO accounting_periods (mess_id, year, month, status) VALUES ($1, $2, $3, 'open')
+               ON CONFLICT (mess_id, year, month) DO UPDATE SET mess_id = $1 RETURNING *`,
+              [messId, currentYear, currentMonth]
+            )
+          ).rows[0];
+        }
       }
 
       const periodId = periodRow.id;
-      const startDate = `${currentYear}-${String(currentMonth).padStart(2, '0')}-01`;
-      const lastDay = new Date(Date.UTC(currentYear, currentMonth, 0)).getUTCDate();
-      const endDate = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+      const periodYear = Number(periodRow.year);
+      const periodMonth = Number(periodRow.month);
+      const startDate = `${periodYear}-${String(periodMonth).padStart(2, '0')}-01`;
+      const lastDay = new Date(Date.UTC(periodYear, periodMonth, 0)).getUTCDate();
+      const endDate = `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+      const availablePeriods = (
+        await client.query(
+          `SELECT id, year, month, status
+           FROM accounting_periods
+           WHERE mess_id = $1
+           ORDER BY year DESC, month DESC`,
+          [messId]
+        )
+      ).rows;
 
       // 3. Fetch all active members
       const activeMembers = await listMembers(client, messId, { status: 'active' });
@@ -63,10 +92,15 @@ export async function GET(request, { params }) {
 
       // 5. Total meal count in period
       const mealCountsRes = await client.query(
-        `SELECT member_id, entry_type, host_member_id, quantity
+        `SELECT member_id, entry_type, host_member_id, quantity,
+                to_char(meal_date, 'YYYY-MM-DD') as meal_date
          FROM meal_entries
          WHERE mess_id = $1 AND meal_date >= $2 AND meal_date <= $3`,
         [messId, startDate, endDate]
+      );
+      const lastMealDate = mealCountsRes.rows.reduce(
+        (latest, row) => (row.meal_date > latest ? row.meal_date : latest),
+        null
       );
 
       // Calculate billable meals per member
@@ -204,6 +238,8 @@ export async function GET(request, { params }) {
         mess,
         member,
         period: periodRow,
+        periods: availablePeriods,
+        lastMealDate,
         summary: {
           totalBazaar: totalMealExpenseStr,
           totalMeals: totalBillableMeals,
@@ -238,6 +274,9 @@ export async function GET(request, { params }) {
 
     return NextResponse.json({ data });
   } catch (err) {
-    return NextResponse.json({ error: { code: 'SERVER_ERROR', message: err.message } }, { status: 400 });
+    return NextResponse.json(
+      { error: { code: err.code || 'SERVER_ERROR', message: err.message } },
+      { status: err.status || 500 }
+    );
   }
 }

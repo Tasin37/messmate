@@ -28,6 +28,7 @@ on available hours and design complexity.
 ## Phase 2 --- Meals and daily operations 
 
 -   Meal slots and daily meal entry.
+-   Member meal plans announced ahead of time, separate from billable meal entries.
 -   Guest meal handling.
 -   Meal-off request and approval.
 -   Manager rotation schedule.

@@ -5,6 +5,10 @@ import {
   getMealSlots,
   recordMealEntry,
   getMealsForDate,
+  getMealPlansForDate,
+  getUpcomingMealPlans,
+  saveMealPlan,
+  cancelMealPlan,
   getMemberMealTotals,
   createMealOffRequest,
   reviewMealOffRequest,
@@ -162,5 +166,96 @@ export async function getDailyMealSheetService({ messId, actorUserId, mealDate }
       slots,
       meals,
     };
+  });
+}
+
+export async function getMealPlansService({ messId, actorUserId, mealDate }) {
+  return withTransaction(async (client) => {
+    const actorMember = await getMemberByUserId(client, messId, actorUserId);
+    if (!actorMember || actorMember.status !== 'active') {
+      const error = new Error('User is not an active member of this mess');
+      error.code = 'UNAUTHORIZED';
+      error.status = 403;
+      throw error;
+    }
+
+    return {
+      mealDate,
+      plans: await getMealPlansForDate(client, messId, actorMember.id, mealDate),
+    };
+  });
+}
+
+export async function getUpcomingMealPlansService({
+  messId,
+  actorUserId,
+  fromDate,
+}) {
+  return withTransaction(async (client) => {
+    const actorMember = await getMemberByUserId(client, messId, actorUserId);
+    if (!actorMember || actorMember.status !== 'active') {
+      const error = new Error('User is not an active member of this mess');
+      error.code = 'UNAUTHORIZED';
+      error.status = 403;
+      throw error;
+    }
+
+    assertPermission(actorMember.role, ACTIONS.EDIT_ANY_MEAL);
+    return {
+      fromDate,
+      plans: await getUpcomingMealPlans(client, messId, fromDate),
+    };
+  });
+}
+
+export async function saveMealPlanService({
+  messId,
+  actorUserId,
+  mealDate,
+  mealSlotCode,
+  quantity,
+}) {
+  return withTransaction(async (client) => {
+    const actorMember = await getMemberByUserId(client, messId, actorUserId);
+    if (!actorMember || actorMember.status !== 'active') {
+      const error = new Error('User is not an active member of this mess');
+      error.code = 'UNAUTHORIZED';
+      error.status = 403;
+      throw error;
+    }
+
+    return saveMealPlan(client, {
+      messId,
+      memberId: actorMember.id,
+      mealDate,
+      mealSlotCode,
+      quantity,
+      actorUserId,
+    });
+  });
+}
+
+export async function cancelMealPlanService({
+  messId,
+  actorUserId,
+  mealDate,
+  mealSlotCode,
+}) {
+  return withTransaction(async (client) => {
+    const actorMember = await getMemberByUserId(client, messId, actorUserId);
+    if (!actorMember || actorMember.status !== 'active') {
+      const error = new Error('User is not an active member of this mess');
+      error.code = 'UNAUTHORIZED';
+      error.status = 403;
+      throw error;
+    }
+
+    return cancelMealPlan(client, {
+      messId,
+      memberId: actorMember.id,
+      mealDate,
+      mealSlotCode,
+      actorUserId,
+    });
   });
 }

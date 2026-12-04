@@ -5,7 +5,11 @@ import { useState } from 'react';
 export default function Header({
   messes = [],
   activeMess = null,
+  period = null,
+  periods = [],
+  selectedPeriodId = null,
   onSelectMess = () => {},
+  onSelectPeriod = () => {},
   onOpenCreateMess = () => {},
   user = null,
   onOpenAuth = () => {},
@@ -37,6 +41,22 @@ export default function Header({
               </p>
             </div>
           </button>
+
+          {periods.length > 1 && (
+            <select
+              aria-label="হিসাবের মাস নির্বাচন"
+              value={selectedPeriodId || period?.id || ''}
+              onChange={(event) => onSelectPeriod(event.target.value)}
+              className="mt-1 ml-5 max-w-48 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
+            >
+              {periods.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.year} সালের {item.month} নং মাস
+                  {item.status === 'closed' ? ' (বন্ধ)' : ''}
+                </option>
+              ))}
+            </select>
+          )}
 
           {/* Mess Dropdown Menu */}
           {showDropdown && (

@@ -19,6 +19,8 @@ export default function Home() {
   const [messes, setMesses] = useState([]);
   const [activeMess, setActiveMess] = useState(null);
   const [period, setPeriod] = useState(null);
+  const [periods, setPeriods] = useState([]);
+  const [selectedPeriodId, setSelectedPeriodId] = useState(null);
   const [summaryData, setSummaryData] = useState(null);
 
   // Modals & triggers
@@ -79,18 +81,24 @@ export default function Home() {
   const fetchSummary = useCallback(async () => {
     if (!activeMessId) return;
     try {
-      const res = await fetch(`/api/v1/messes/${activeMessId}/summary`);
+      const periodQuery = selectedPeriodId
+        ? `?periodId=${encodeURIComponent(selectedPeriodId)}`
+        : '';
+      const res = await fetch(
+        `/api/v1/messes/${activeMessId}/summary${periodQuery}`
+      );
       if (res.ok) {
         const data = await res.json();
         if (data.data) {
           setSummaryData(data.data);
           setPeriod(data.data.period);
+          setPeriods(data.data.periods || []);
         }
       }
     } catch (err) {
       console.error('Failed to fetch mess summary:', err);
     }
-  }, [activeMessId]);
+  }, [activeMessId, selectedPeriodId]);
 
   // Initial load
   useEffect(() => {
@@ -142,6 +150,8 @@ export default function Home() {
     setMesses([]);
     setActiveMess(null);
     setPeriod(null);
+    setPeriods([]);
+    setSelectedPeriodId(null);
     setSummaryData(null);
     setShowAuthModal(true);
   };
@@ -150,6 +160,10 @@ export default function Home() {
   const handleMessCreated = (newMess) => {
     setMesses((prev) => [newMess, ...prev]);
     setActiveMess(newMess);
+    setPeriod(null);
+    setPeriods([]);
+    setSelectedPeriodId(null);
+    setSummaryData(null);
     setShowCreateMessModal(false);
     setRefreshKey((k) => k + 1);
   };
@@ -191,12 +205,20 @@ export default function Home() {
       <Header
         messes={messes}
         activeMess={activeMess}
+        period={period}
+        periods={periods}
+        selectedPeriodId={selectedPeriodId}
         onSelectMess={(m) => {
+          setPeriod(null);
+          setPeriods([]);
+          setSelectedPeriodId(null);
+          setSummaryData(null);
           setActiveMess(m);
           if (typeof window !== 'undefined' && m?.id) {
             localStorage.setItem('activeMessId', m.id);
           }
         }}
+        onSelectPeriod={setSelectedPeriodId}
         onOpenCreateMess={() => setShowCreateMessModal(true)}
         user={user}
         onOpenAuth={() => setShowAuthModal(true)}
@@ -235,7 +257,13 @@ export default function Home() {
           <>
             {/* Active Tab Router */}
             {activeTab === 'meals' && (
-              <MealSheet activeMess={activeMess} onMealUpdated={() => setRefreshKey((k) => k + 1)} />
+              <MealSheet
+                key={`${activeMess.id}:${period?.id || 'current'}`}
+                activeMess={activeMess}
+                period={period}
+                lastMealDate={summaryData?.lastMealDate}
+                onMealUpdated={() => setRefreshKey((k) => k + 1)}
+              />
             )}
 
             {activeTab === 'bazaar' && (

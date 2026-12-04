@@ -45,6 +45,25 @@ export const mealEntrySchema = z.object({
   note: z.string().max(255).optional(),
 });
 
+export const mealPlanDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, 'Date must be a valid calendar date');
+
+export const mealPlanSchema = z.object({
+  mealDate: mealPlanDateSchema,
+  mealSlotCode: z.enum(['breakfast', 'lunch', 'dinner']),
+  quantity: z.number().positive().max(10).default(1),
+});
+
+export const mealPlanCancellationSchema = z.object({
+  mealDate: mealPlanDateSchema,
+  mealSlotCode: z.enum(['breakfast', 'lunch', 'dinner']),
+});
+
 export const expenseEntrySchema = z.object({
   messId: z.string().uuid(),
   periodId: z.string().uuid().optional(),

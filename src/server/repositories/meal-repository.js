@@ -159,6 +159,142 @@ export async function getMealsForDate(client, messId, mealDate) {
   return rows;
 }
 
+export async function getMealPlansForDate(client, messId, memberId, mealDate) {
+  const query = `
+    SELECT
+      mp.id,
+      mp.member_id,
+      to_char(mp.meal_date, 'YYYY-MM-DD') as meal_date,
+      mp.meal_slot_id,
+      mp.quantity,
+      mm.display_name as member_name,
+      ms.code as slot_code,
+      ms.label as slot_label,
+      (mp.member_id = $3) as is_mine
+    FROM meal_plans mp
+    JOIN mess_members mm ON mp.member_id = mm.id
+    JOIN meal_slots ms ON mp.meal_slot_id = ms.id
+    WHERE mp.mess_id = $1 AND mp.meal_date = $2 AND mm.status = 'active'
+    ORDER BY ms.sort_order ASC, mm.display_name ASC;
+  `;
+  const { rows } = await client.query(query, [messId, mealDate, memberId]);
+  return rows;
+}
+
+export async function getUpcomingMealPlans(client, messId, fromDate) {
+  const query = `
+    SELECT
+      mp.id,
+      mp.member_id,
+      to_char(mp.meal_date, 'YYYY-MM-DD') as meal_date,
+      mp.meal_slot_id,
+      mp.quantity,
+      mm.display_name as member_name,
+      ms.code as slot_code,
+      ms.label as slot_label,
+      actual.id as actual_entry_id,
+      actual.quantity as actual_quantity
+    FROM meal_plans mp
+    JOIN mess_members mm ON mp.member_id = mm.id
+    JOIN meal_slots ms ON mp.meal_slot_id = ms.id
+    LEFT JOIN LATERAL (
+      SELECT me.id, me.quantity
+      FROM meal_entries me
+      WHERE me.mess_id = mp.mess_id
+        AND me.member_id = mp.member_id
+        AND me.meal_date = mp.meal_date
+        AND me.meal_slot_id = mp.meal_slot_id
+        AND me.entry_type = 'self'
+      ORDER BY me.updated_at DESC, me.created_at DESC
+      LIMIT 1
+    ) actual ON true
+    WHERE mp.mess_id = $1 AND mp.meal_date >= $2 AND mm.status = 'active'
+    ORDER BY mp.meal_date ASC, ms.sort_order ASC, mm.display_name ASC;
+  `;
+  const { rows } = await client.query(query, [messId, fromDate]);
+  return rows;
+}
+
+export async function saveMealPlan(
+  client,
+  { messId, memberId, mealDate, mealSlotCode, quantity, actorUserId }
+) {
+  const existingResult = await client.query(
+    `SELECT mp.* FROM meal_plans mp
+     JOIN meal_slots ms ON mp.meal_slot_id = ms.id
+     WHERE mp.mess_id = $1 AND mp.member_id = $2 AND mp.meal_date = $3
+       AND ms.mess_id = $1 AND ms.code = $4`,
+    [messId, memberId, mealDate, mealSlotCode]
+  );
+  const before = existingResult.rows[0] || null;
+
+  const { rows } = await client.query(
+    `INSERT INTO meal_plans (
+       mess_id, member_id, meal_date, meal_slot_id, quantity, created_by, updated_by
+     )
+     SELECT $1, $2, $3, ms.id, $5, $6, $6
+     FROM meal_slots ms
+     WHERE ms.mess_id = $1 AND ms.code = $4 AND ms.is_active = true
+     ON CONFLICT (mess_id, member_id, meal_date, meal_slot_id)
+     DO UPDATE SET
+       quantity = EXCLUDED.quantity,
+       updated_by = EXCLUDED.updated_by,
+       updated_at = now()
+     RETURNING *`,
+    [messId, memberId, mealDate, mealSlotCode, quantity, actorUserId]
+  );
+  const plan = rows[0];
+  if (!plan) {
+    const error = new Error('Meal slot not found');
+    error.code = 'INVALID_MEAL_SLOT';
+    error.status = 400;
+    throw error;
+  }
+
+  await recordAuditEvent(client, {
+    messId,
+    actorUserId,
+    action: before ? 'UPDATE_MEAL_PLAN' : 'DECLARE_MEAL_PLAN',
+    entityType: 'meal_plans',
+    entityId: plan.id,
+    beforeData: before,
+    afterData: plan,
+  });
+
+  return plan;
+}
+
+export async function cancelMealPlan(
+  client,
+  { messId, memberId, mealDate, mealSlotCode, actorUserId }
+) {
+  const { rows } = await client.query(
+    `DELETE FROM meal_plans mp
+     USING meal_slots ms
+     WHERE mp.meal_slot_id = ms.id
+       AND mp.mess_id = $1
+       AND mp.member_id = $2
+       AND mp.meal_date = $3
+       AND ms.mess_id = $1
+       AND ms.code = $4
+     RETURNING mp.*`,
+    [messId, memberId, mealDate, mealSlotCode]
+  );
+  const plan = rows[0];
+  if (!plan) return false;
+
+  await recordAuditEvent(client, {
+    messId,
+    actorUserId,
+    action: 'CANCEL_MEAL_PLAN',
+    entityType: 'meal_plans',
+    entityId: plan.id,
+    beforeData: plan,
+  });
+
+  return true;
+}
+
 export async function getMemberMealTotals(
   client,
   messId,

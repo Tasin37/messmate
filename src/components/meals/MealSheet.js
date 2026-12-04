@@ -2,8 +2,23 @@
 
 import { useState, useEffect, useCallback } from 'react';
 
-export default function MealSheet({ activeMess, onMealUpdated }) {
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
+export default function MealSheet({ activeMess, period, lastMealDate, onMealUpdated }) {
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    if (
+      period &&
+      Number(period.year) === now.getUTCFullYear() &&
+      Number(period.month) === now.getUTCMonth() + 1
+    ) {
+      return today;
+    }
+    if (lastMealDate) return lastMealDate;
+    if (period) {
+      return `${period.year}-${String(period.month).padStart(2, '0')}-01`;
+    }
+    return today;
+  });
   const [activeSlot, setActiveSlot] = useState('lunch');
   const [showAddMealModal, setShowAddMealModal] = useState(false);
   const [showGuestModal, setShowGuestModal] = useState(false);
@@ -16,6 +31,17 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
   const [members, setMembers] = useState([]);
   const [mealRecords, setMealRecords] = useState([]);
   const [slots, setSlots] = useState([]);
+  const [mealPlanDate, setMealPlanDate] = useState(
+    () => new Date().toISOString().slice(0, 10)
+  );
+  const [mealPlans, setMealPlans] = useState([]);
+  const [mealPlanQuantity, setMealPlanQuantity] = useState('1');
+  const [savingMealPlan, setSavingMealPlan] = useState('');
+  const [mealPlanError, setMealPlanError] = useState('');
+  const [mealPlanNotice, setMealPlanNotice] = useState('');
+  const [managerMealPlans, setManagerMealPlans] = useState([]);
+  const [managerPlanError, setManagerPlanError] = useState('');
+  const [recordingPlanId, setRecordingPlanId] = useState('');
 
   // Add Meal modal state
   const [addMealMemberId, setAddMealMemberId] = useState('');
@@ -35,6 +61,7 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
   const [mealOffReason, setMealOffReason] = useState('');
 
   const messId = activeMess?.id;
+  const isManager = activeMess?.user_role === 'manager';
 
   // 1. Fetch slots and members
   const fetchMembersAndSlots = useCallback(async () => {
@@ -73,6 +100,41 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
     }
   }, [messId, selectedDate]);
 
+  const fetchMealPlansForDate = useCallback(async () => {
+    if (!messId) return;
+    try {
+      const res = await fetch(
+        `/api/v1/messes/${messId}/meal-plans?date=${mealPlanDate}`
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message || 'আগাম মিলের তথ্য লোড করা যায়নি');
+      }
+      setMealPlans(data.data?.plans || []);
+      setMealPlanError('');
+    } catch (err) {
+      setMealPlanError(err.message || 'আগাম মিলের তথ্য লোড করা যায়নি');
+    }
+  }, [messId, mealPlanDate]);
+
+  const fetchManagerMealPlans = useCallback(async () => {
+    if (!messId || !isManager) return;
+    try {
+      const fromDate = new Date().toISOString().slice(0, 10);
+      const res = await fetch(
+        `/api/v1/messes/${messId}/meal-plans?fromDate=${fromDate}`
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message || 'আগাম মিলের তালিকা লোড করা যায়নি');
+      }
+      setManagerMealPlans(data.data?.plans || []);
+      setManagerPlanError('');
+    } catch (err) {
+      setManagerPlanError(err.message || 'আগাম মিলের তালিকা লোড করা যায়নি');
+    }
+  }, [messId, isManager]);
+
   useEffect(() => {
     let cancelled = false;
     Promise.resolve().then(() => {
@@ -92,6 +154,27 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
       cancelled = true;
     };
   }, [fetchMealsForDate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) fetchMealPlansForDate();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchMealPlansForDate]);
+
+  useEffect(() => {
+    if (!isManager) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) fetchManagerMealPlans();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchManagerMealPlans, isManager]);
 
   // Find slot ID by code
   const currentSlotObj = slots.find((s) => s.code === activeSlot) || slots[0];
@@ -242,9 +325,112 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
     }
   };
 
+  const saveMealPlan = async (mealSlotCode) => {
+    if (!messId) return;
+    const quantity = Number(mealPlanQuantity);
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 10) {
+      setMealPlanError('মিলের সংখ্যা ০-এর বেশি এবং ১০ বা কম হতে হবে');
+      return;
+    }
+
+    setSavingMealPlan(mealSlotCode);
+    setMealPlanError('');
+    setMealPlanNotice('');
+    try {
+      const res = await fetch(`/api/v1/messes/${messId}/meal-plans`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mealDate: mealPlanDate,
+          mealSlotCode,
+          quantity,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message || 'আগাম মিল জানানো যায়নি');
+      }
+      await fetchMealPlansForDate();
+      setMealPlanNotice('আপনার আগাম মিলের ঘোষণা সংরক্ষণ হয়েছে');
+    } catch (err) {
+      setMealPlanError(err.message || 'আগাম মিল জানানো যায়নি');
+    } finally {
+      setSavingMealPlan('');
+    }
+  };
+
+  const cancelMealPlan = async (mealSlotCode) => {
+    if (!messId) return;
+    setSavingMealPlan(mealSlotCode);
+    setMealPlanError('');
+    setMealPlanNotice('');
+    try {
+      const params = new URLSearchParams({
+        date: mealPlanDate,
+        slot: mealSlotCode,
+      });
+      const res = await fetch(
+        `/api/v1/messes/${messId}/meal-plans?${params.toString()}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message || 'আগাম মিলের ঘোষণা বাতিল করা যায়নি');
+      }
+      await fetchMealPlansForDate();
+      setMealPlanNotice('আগাম মিলের ঘোষণা বাতিল হয়েছে');
+    } catch (err) {
+      setMealPlanError(err.message || 'আগাম মিলের ঘোষণা বাতিল করা যায়নি');
+    } finally {
+      setSavingMealPlan('');
+    }
+  };
+
+  const recordPlannedMeal = async (plan) => {
+    if (!messId || !isManager || plan.actual_entry_id) return;
+    const date = String(plan.meal_date).slice(0, 10);
+    const confirmed = window.confirm(
+      `${plan.member_name} - ${date} - ${plan.slot_label}: ${plan.quantity} মিলকে প্রকৃত billable meal হিসেবে এন্ট্রি করবেন?`
+    );
+    if (!confirmed) return;
+
+    setRecordingPlanId(plan.id);
+    setManagerPlanError('');
+    try {
+      const res = await fetch(`/api/v1/messes/${messId}/meals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          memberId: plan.member_id,
+          mealDate: date,
+          mealSlotId: plan.meal_slot_id,
+          quantity: Number(plan.quantity),
+          entryType: 'self',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message || 'প্রকৃত মিল এন্ট্রি করা যায়নি');
+      }
+
+      await fetchManagerMealPlans();
+      if (date === selectedDate) await fetchMealsForDate();
+      if (onMealUpdated) onMealUpdated();
+    } catch (err) {
+      setManagerPlanError(err.message || 'প্রকৃত মিল এন্ট্রি করা যায়নি');
+    } finally {
+      setRecordingPlanId('');
+    }
+  };
+
   // Compute daily totals
   const totalMealsForDate = mealRecords.reduce((sum, r) => sum + Number(r.quantity || 0), 0);
   const guestRecords = mealRecords.filter((r) => r.entry_type === 'guest');
+  const mealPlanSlots = [
+    { code: 'breakfast', label: 'সকাল', labelEn: 'Breakfast' },
+    { code: 'lunch', label: 'দুপুর', labelEn: 'Lunch' },
+    { code: 'dinner', label: 'রাত', labelEn: 'Dinner' },
+  ];
 
   return (
     <div className="space-y-4">
@@ -325,6 +511,207 @@ export default function MealSheet({ activeMess, onMealUpdated }) {
           মিল বন্ধ (Meal Off)
         </button>
       </div>
+
+      {/* Advance meal plans are separate from billable meal entries. */}
+      <section className="bg-white rounded-2xl border border-sky-200 shadow-2xs overflow-hidden">
+        <div className="p-3.5 bg-sky-50 border-b border-sky-100 space-y-1">
+          <h3 className="text-sm font-bold text-sky-950">
+            আগাম মিলের ঘোষণা (Meal Plan)
+          </h3>
+          <p className="text-[11px] text-sky-800">
+            কোন তারিখে কোন বেলার খাবার খাবেন আগে থেকে জানান। এটি প্রকৃত মিলের
+            হিসাব বা বিল পরিবর্তন করবে না।
+          </p>
+        </div>
+
+        <div className="p-3.5 space-y-3">
+          <div className="flex items-center gap-3">
+            <label
+              htmlFor="meal-plan-date"
+              className="text-xs font-semibold text-slate-700"
+            >
+              খাবারের তারিখ
+            </label>
+            <input
+              id="meal-plan-date"
+              type="date"
+              min={new Date().toISOString().slice(0, 10)}
+              value={mealPlanDate}
+              onChange={(e) => {
+                setMealPlanDate(e.target.value);
+                setMealPlanError('');
+                setMealPlanNotice('');
+              }}
+              className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="meal-plan-quantity"
+              className="block text-xs font-semibold text-slate-700 mb-1"
+            >
+              প্রতি বেলার মিল সংখ্যা
+            </label>
+            <input
+              id="meal-plan-quantity"
+              type="number"
+              min="0.5"
+              max="10"
+              step="0.5"
+              value={mealPlanQuantity}
+              onChange={(e) => setMealPlanQuantity(e.target.value)}
+              className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+
+          {mealPlanError && (
+            <p role="alert" className="text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2">
+              {mealPlanError}
+            </p>
+          )}
+          {mealPlanNotice && (
+            <p role="status" className="text-xs text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2">
+              {mealPlanNotice}
+            </p>
+          )}
+
+          <div className="space-y-2">
+            {mealPlanSlots.map((slot) => {
+              const declarations = mealPlans.filter(
+                (plan) => plan.slot_code === slot.code
+              );
+              const myPlan = declarations.find((plan) => plan.is_mine);
+              const isSaving = savingMealPlan === slot.code;
+
+              return (
+                <div
+                  key={slot.code}
+                  className="rounded-xl border border-slate-200 p-3 space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800">
+                      {slot.label} ({slot.labelEn})
+                    </span>
+                    <span className="text-[11px] font-semibold text-sky-700">
+                      {declarations.length} জন
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {declarations.length
+                      ? declarations
+                          .map(
+                            (plan) =>
+                              `${plan.member_name}${Number(plan.quantity) !== 1 ? ` (${plan.quantity})` : ''}`
+                          )
+                          .join(', ')
+                      : 'এখনও কেউ জানাননি'}
+                  </p>
+                  {myPlan ? (
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-emerald-700">
+                        আপনি {myPlan.quantity} মিলের কথা জানিয়েছেন
+                      </span>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => saveMealPlan(slot.code)}
+                          disabled={Boolean(savingMealPlan)}
+                          className="text-[11px] font-bold text-sky-700 disabled:opacity-50"
+                        >
+                          {isSaving ? 'সংরক্ষণ হচ্ছে...' : 'আপডেট'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => cancelMealPlan(slot.code)}
+                          disabled={Boolean(savingMealPlan)}
+                          className="text-[11px] font-bold text-red-600 disabled:opacity-50"
+                        >
+                          {isSaving ? 'সংরক্ষণ হচ্ছে...' : 'বাতিল'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => saveMealPlan(slot.code)}
+                      disabled={Boolean(savingMealPlan)}
+                      className="w-full rounded-lg bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-50"
+                    >
+                      {isSaving ? 'সংরক্ষণ হচ্ছে...' : 'আমি এই বেলায় খাব'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {isManager && (
+        <section className="bg-white rounded-2xl border border-violet-200 shadow-2xs overflow-hidden">
+          <div className="p-3.5 bg-violet-50 border-b border-violet-100 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-violet-950">
+                সদস্যদের আগাম মিল (Manager)
+              </h3>
+              <span className="text-[11px] font-semibold text-violet-700">
+                {managerMealPlans.length} টি ঘোষণা
+              </span>
+            </div>
+            <p className="text-[11px] text-violet-800">
+              আজ ও পরের দিনের সব ঘোষণা। এন্ট্রি করলে তা প্রকৃত মিলের হিসাবে যোগ হবে।
+            </p>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {managerPlanError && (
+              <p role="alert" className="m-3 text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2">
+                {managerPlanError}
+              </p>
+            )}
+            {managerMealPlans.length === 0 ? (
+              <p className="p-4 text-xs text-slate-500">
+                আজ বা পরের দিনের কোনো আগাম মিলের ঘোষণা নেই।
+              </p>
+            ) : (
+              managerMealPlans.map((plan) => {
+                const date = String(plan.meal_date).slice(0, 10);
+                const isRecording = recordingPlanId === plan.id;
+                return (
+                  <div
+                    key={plan.id}
+                    className="p-3.5 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">
+                        {plan.member_name} · {plan.slot_label}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {date} · ঘোষিত {plan.quantity} মিল
+                      </p>
+                    </div>
+                    {plan.actual_entry_id ? (
+                      <span className="text-[11px] font-bold text-emerald-700">
+                        প্রকৃত এন্ট্রি হয়েছে ({plan.actual_quantity})
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => recordPlannedMeal(plan)}
+                        disabled={Boolean(recordingPlanId)}
+                        className="rounded-lg bg-violet-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-violet-700 disabled:opacity-50"
+                      >
+                        {isRecording ? 'এন্ট্রি হচ্ছে...' : 'প্রকৃত মিল এন্ট্রি করুন'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Member Meal Stepper List */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
