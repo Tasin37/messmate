@@ -182,11 +182,11 @@ export default function MealSheet({ activeMess, period, lastMealDate, onMealUpda
   // Helper to get quantity for a member and slot
   const getMemberSlotQuantity = (memberId, slotCode) => {
     const slot = slots.find((s) => s.code === slotCode);
-    if (!slot) return 1.0; // default
+    if (!slot) return 0;
     const entry = mealRecords.find(
       (m) => m.member_id === memberId && m.meal_slot_id === slot.id && m.entry_type === 'self'
     );
-    return entry ? Number(entry.quantity) : 1.0;
+    return entry ? Number(entry.quantity) : 0;
   };
 
   // Stepper quantity update -> writes to database!
