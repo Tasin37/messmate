@@ -1,37 +1,76 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# MessMate
 
-## Getting Started
+**MessMate is a mobile-first, Bangla- and English-friendly platform for managing shared mess life—from meals and bazaar expenses to member balances and monthly settlements.**
 
-First, run the development server:
+MessMate helps members and managers keep the day-to-day operations and finances of a shared household organized in one place. Members can track meals, plan meals in advance, record purchases and payments, and review their balances. Managers can administer members, review requests, and prepare clear period-based accounts.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## What it does
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Mess and members:** Create and manage a mess, invite members, and use role-based manager and member workflows. Each mess has a single active manager at a time.
+- **Meals:** Record daily meals, include guest meals, make advance meal declarations, and submit or review meal-off requests.
+- **Bazaar and operations:** Record bazaar expenses, manage the shopping list and bazaar roster, and track inventory.
+- **Accounts and settlements:** Keep track of shared bills, member payments, balances, and period-based settlements; export reports and close or reopen accounting periods.
+- **Communication:** Publish notices, submit complaints, and deliver notifications such as member-specific payment reminders.
+- **Accessible interface:** Use a responsive, mobile-first interface with Bangla and English labels.
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+## Technology
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- [Next.js](https://nextjs.org/) 16 with the App Router and React 19
+- [PostgreSQL](https://www.postgresql.org/) with the `pg` connection pool
+- [Better Auth](https://www.better-auth.com/) for email-and-password authentication
+- [Tailwind CSS](https://tailwindcss.com/) 4 for styling
+- [Zod](https://zod.dev/) for schema validation
 
-## Learn More
+The application UI and versioned API routes live under `src/app`; shared UI components, database utilities, and server-side services are organized under `src/`. Database schema changes are managed through SQL migrations in `db/migrations`.
 
-To learn more about Next.js, take a look at the following resources:
+## Run locally
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Prerequisites
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Node.js 20.9 or newer
+- npm
+- A running PostgreSQL server and a database for MessMate
 
-## Deploy on Vercel
+### Setup
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. Install dependencies:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-"# messmate" 
+   ```bash
+   npm install
+   ```
+
+2. Create `.env.local` in the project root with your local settings. For example:
+
+   ```dotenv
+   DATABASE_URL=postgresql://postgres:password@localhost:5432/mess_manager
+   BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+   BETTER_AUTH_URL=http://localhost:3000
+   NEXT_PUBLIC_APP_URL=http://localhost:3000
+   ```
+
+   Create the `mess_manager` database first if you use the sample connection string. Replace the sample auth secret with a long, randomly generated value. For non-local deployments, set the auth URLs to the application's public base URL.
+
+3. Apply database migrations:
+
+   ```bash
+   npm run db:migrate
+   ```
+
+4. Start the development server:
+
+   ```bash
+   npm run dev
+   ```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+### Environment variables
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string. Defaults to a local `mess_manager` database; configure it for your PostgreSQL instance. |
+| `DATABASE_POOL_MAX` | Maximum PostgreSQL pool size; defaults to `5`. |
+| `BETTER_AUTH_SECRET` | Secret used by Better Auth. Set a unique random value outside local development. |
+| `BETTER_AUTH_URL` | Server-side Better Auth base URL; defaults to `http://localhost:3000`. |
+| `NEXT_PUBLIC_APP_URL` | Browser auth client's base URL; defaults to `http://localhost:3000`. |
+
