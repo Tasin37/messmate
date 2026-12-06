@@ -156,6 +156,10 @@ export async function addMemberToMess(
     actorUserId,
   }
 ) {
+  if (role === 'manager') {
+    await replaceActiveManager(client, messId, null, actorUserId);
+  }
+
   const query = `
     INSERT INTO mess_members (mess_id, user_id, display_name, phone, room_label, role, status)
     VALUES ($1, $2, $3, $4, $5, $6, 'active')
@@ -198,6 +202,12 @@ export async function updateMember(
     throw new Error('Member not found');
   }
 
+  const nextRole = updates.role ?? existing.role;
+  const nextStatus = updates.status ?? existing.status;
+  if (nextRole === 'manager' && nextStatus === 'active') {
+    await replaceActiveManager(client, messId, memberId, actorUserId);
+  }
+
   const allowedFields = ['display_name', 'phone', 'room_label', 'role', 'status', 'left_on'];
   const setClauses = [];
   const values = [messId, memberId];
@@ -236,4 +246,44 @@ export async function updateMember(
   });
 
   return updated;
+}
+
+async function replaceActiveManager(
+  client,
+  messId,
+  exceptMemberId = null,
+  actorUserId
+) {
+  await client.query('SELECT id FROM messes WHERE id = $1 FOR UPDATE', [messId]);
+
+  const { rows: managers } = await client.query(
+    `SELECT * FROM mess_members
+     WHERE mess_id = $1
+       AND role = 'manager'
+       AND status = 'active'
+       AND ($2::uuid IS NULL OR id <> $2)
+     FOR UPDATE`,
+    [messId, exceptMemberId]
+  );
+
+  for (const manager of managers) {
+    const { rows } = await client.query(
+      `UPDATE mess_members
+       SET role = 'member', updated_at = now()
+       WHERE mess_id = $1 AND id = $2
+       RETURNING *`,
+      [messId, manager.id]
+    );
+
+    await recordAuditEvent(client, {
+      messId,
+      actorUserId,
+      action: 'UPDATE_MEMBER',
+      entityType: 'mess_members',
+      entityId: manager.id,
+      beforeData: manager,
+      afterData: rows[0],
+      reason: 'Manager role transferred to another member',
+    });
+  }
 }
