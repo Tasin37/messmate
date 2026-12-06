@@ -55,24 +55,25 @@ export default function BottomNav({ activeTab = 'home', onTabChange = () => {} }
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur border-t border-gray-200 px-2 py-1.5 safe-area-pb">
-      <div className="max-w-md mx-auto grid grid-cols-5 gap-1">
+    <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/90 px-2 pt-2 shadow-[0_-8px_28px_rgba(15,23,42,0.06)] backdrop-blur-xl pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               onClick={() => onTabChange(tab.id)}
-              className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg transition-colors text-xs font-medium ${
+              aria-current={isActive ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-xs transition-all ${
                 isActive
-                  ? 'text-emerald-700 font-semibold'
-                  : 'text-gray-500 hover:text-gray-900'
+                  ? 'bg-emerald-50 font-semibold text-emerald-800'
+                  : 'font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800'
               }`}
             >
-              <div className={`${isActive ? 'scale-110 text-emerald-600' : ''} transition-transform`}>
+              <div className={`${isActive ? 'text-emerald-700' : ''} transition-transform`}>
                 {tab.icon}
               </div>
-              <span className="text-[11px] mt-0.5 leading-tight">{tab.labelBn}</span>
+              <span className="text-[11px] leading-tight">{tab.labelBn}</span>
             </button>
           );
         })}

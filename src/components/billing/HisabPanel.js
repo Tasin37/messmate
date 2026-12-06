@@ -298,15 +298,23 @@ export default function HisabPanel({ activeMess, period, user }) {
                 <button
                   onClick={handleRecalculate}
                   disabled={calculating}
-                  className="px-2.5 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-xl hover:bg-emerald-100 transition flex items-center gap-1 border border-emerald-200"
+                  className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
                 >
-                  {calculating ? 'হিসাব হচ্ছে...' : '🔄 রিফ্রেশ'}
+                  {!calculating && (
+                    <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7v5h-5M4 17v-5h5m-4.1-3A8 8 0 0 1 19 7l1 5M4 12l1 5a8 8 0 0 0 14.1-2" />
+                    </svg>
+                  )}
+                  {calculating ? 'হিসাব হচ্ছে...' : 'রিফ্রেশ'}
                 </button>
                 <button
                   onClick={handleExportCSV}
-                  className="px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded-xl hover:bg-black transition flex items-center gap-1 shadow-xs"
+                  className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-900"
                 >
-                  📥 এক্সেল / CSV
+                  <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" />
+                  </svg>
+                  এক্সেল / CSV
                 </button>
               </div>
             </div>
@@ -336,7 +344,7 @@ export default function HisabPanel({ activeMess, period, user }) {
             <div className="p-8 text-center text-xs text-slate-400">হিসাব লোড হচ্ছে...</div>
           ) : lines.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-400 bg-white rounded-2xl border">
-              কোন হিসাব রেকর্ড পাওয়া যায়নি। উপরের &quot;🔄 রিফ্রেশ&quot; বাটনে ক্লিক করুন।
+              কোন হিসাব রেকর্ড পাওয়া যায়নি। উপরের &quot;রিফ্রেশ&quot; বাটনে ক্লিক করুন।
             </div>
           ) : (
             <div className="space-y-3">
@@ -433,7 +441,9 @@ export default function HisabPanel({ activeMess, period, user }) {
                           disabled={Boolean(reminderSendingMemberId)}
                           className="w-full py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 disabled:opacity-50"
                         >
-                          <span>🔔</span>
+                          <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M15 17h5l-1.4-1.55a2 2 0 0 1-.6-1.38V11a6 6 0 0 0-4.5-5.8V4a1.5 1.5 0 0 0-3 0v1.2A6 6 0 0 0 6 11v3.07a2 2 0 0 1-.6 1.38L4 17h5m6 0a3 3 0 0 1-6 0m6 0H9" />
+                          </svg>
                           {reminderSendingMemberId === m.member_id
                             ? 'নোটিফিকেশন পাঠানো হচ্ছে...'
                             : 'বাকি পরিশোধের রিমাইন্ডার পাঠান'}

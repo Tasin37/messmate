@@ -523,7 +523,7 @@ export default function MoreMenu({ activeMess, period, user, onRefresh, onSignOu
                   }}
                   className="px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold rounded-xl hover:bg-blue-100 transition shadow-xs"
                 >
-                  🔗 ইনভাইট লিংক
+                  ইনভাইট লিংক
                 </button>
                 <button
                   onClick={() => {
@@ -1019,7 +1019,7 @@ export default function MoreMenu({ activeMess, period, user, onRefresh, onSignOu
                   isMonthLocked ? 'bg-red-700 text-white hover:bg-red-800' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                 }`}
               >
-                {isMonthLocked ? '🔒 লক করা আছে (Unlock)' : '🔓 আনলক (Lock Now)'}
+                {isMonthLocked ? 'লক করা আছে (Unlock)' : 'আনলক (Lock Now)'}
               </button>
             </div>
           </div>
@@ -1070,7 +1070,7 @@ export default function MoreMenu({ activeMess, period, user, onRefresh, onSignOu
                 onClick={onSignOut}
                 className="px-3.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl font-bold text-xs transition"
               >
-                🚪 লগ-আউট
+                লগ-আউট
               </button>
             </div>
           )}
@@ -1260,7 +1260,7 @@ export default function MoreMenu({ activeMess, period, user, onRefresh, onSignOu
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-3.5">
             <div className="flex items-center justify-between border-b pb-2">
-              <h4 className="font-bold text-sm text-slate-900">🔗 মেস ইনভাইট লিংক (Invite Link)</h4>
+              <h4 className="font-bold text-sm text-slate-900">মেস ইনভাইট লিংক (Invite Link)</h4>
               <button
                 type="button"
                 onClick={() => setShowInviteModal(false)}
@@ -1334,7 +1334,7 @@ export default function MoreMenu({ activeMess, period, user, onRefresh, onSignOu
                   }}
                   className="w-full py-1.5 bg-slate-900 text-white rounded-lg font-bold text-xs hover:bg-black transition"
                 >
-                  {copiedInvite ? '✓ লিংক কপি হয়েছে!' : '📋 লিংক কপি করুন (Copy Link)'}
+                  {copiedInvite ? '✓ লিংক কপি হয়েছে!' : 'লিংক কপি করুন (Copy Link)'}
                 </button>
               </div>
             )}

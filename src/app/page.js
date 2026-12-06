@@ -226,7 +226,7 @@ export default function Home() {
         periodLabel={period ? `${period.year} সালের ${period.month} নং মাস` : 'চলতি মাস'}
       />
 
-      <main className="flex-1 max-w-4xl w-full mx-auto p-4 space-y-4">
+      <main className="mx-auto w-full max-w-5xl flex-1 space-y-5 px-4 py-5 pb-28 sm:px-6 sm:py-6">
         {/* If user not logged in or no mess selected yet */}
         {loading ? (
           <div className="p-16 text-center text-xs text-slate-400">
@@ -234,16 +234,20 @@ export default function Home() {
             <p>লোড হচ্ছে... / Loading MessMate...</p>
           </div>
         ) : !activeMess ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3">
-            <span className="text-3xl">🏠</span>
-            <h3 className="font-bold text-slate-900 text-sm">কোনো মেস নির্বাচন করা হয়নি</h3>
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+              <svg aria-hidden="true" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 10.5 12 4l8 6.5M6.5 9v10h11V9M9.5 19v-5h5v5" />
+              </svg>
+            </span>
+            <h3 className="text-sm font-bold text-slate-900">কোনো মেস নির্বাচন করা হয়নি</h3>
             <p className="text-xs text-slate-500">শুরু করতে লগইন করুন অথবা নতুন একটি মেস তৈরি করুন।</p>
             <div className="flex justify-center gap-2 pt-2">
               <button
                 onClick={() => setShowAuthModal(true)}
                 className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700"
               >
-                লগইন / সাইন-আপ 🔑
+                লগইন / সাইন-আপ
               </button>
               <button
                 onClick={() => setShowCreateMessModal(true)}
@@ -299,13 +303,14 @@ export default function Home() {
             {activeTab === 'home' && (
               <>
                 {/* User Balance Banner */}
-                <section className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-2xl p-5 shadow-sm">
+                <section className="relative overflow-hidden rounded-2xl border border-emerald-800/20 bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-800 p-5 text-white shadow-lg shadow-emerald-950/10 sm:p-6">
+                  <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-20 h-56 w-56 rounded-full border-[28px] border-white/[0.06]" />
                   <div className="flex items-start justify-between">
                     <div>
                       <p className="text-xs uppercase tracking-wider text-emerald-100 font-semibold">
                         আপনার বর্তমান হিসাব ({myAccount.displayName})
                       </p>
-                      <h2 className="text-3xl font-extrabold mt-1 tracking-tight">
+                      <h2 className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
                         {formatBDT(Math.abs(Number(myAccount.balance || 0)))}
                       </h2>
                     </div>
@@ -322,7 +327,7 @@ export default function Home() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 pt-4 border-t border-emerald-500/40 text-center">
+                  <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/15 pt-4 text-center sm:grid-cols-4">
                     <div>
                       <p className="text-[11px] text-emerald-200">মোট মিল</p>
                       <p className="text-sm font-bold">{myAccount.myMeals} টি</p>
@@ -346,10 +351,12 @@ export default function Home() {
                 <section className="grid grid-cols-3 gap-2.5">
                   <button
                     onClick={() => setActiveTab('meals')}
-                    className="flex flex-col items-center justify-center p-3 bg-white rounded-xl border border-slate-200 hover:border-emerald-500 active:scale-95 transition shadow-2xs"
+                    className="group flex min-h-28 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md active:scale-[0.98]"
                   >
-                    <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-1.5 font-bold">
-                      🍽️
+                    <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-100">
+                      <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 4v6a3 3 0 0 0 6 0V4M7 4v16m9-16v16m0-16c2 2 3 4 3 7h-3" />
+                      </svg>
                     </div>
                     <span className="text-xs font-semibold text-slate-800">মিল এন্ট্রি</span>
                     <span className="text-[10px] text-slate-400">Add Meal</span>
@@ -357,10 +364,12 @@ export default function Home() {
 
                   <button
                     onClick={() => setActiveTab('bazaar')}
-                    className="flex flex-col items-center justify-center p-3 bg-white rounded-xl border border-slate-200 hover:border-blue-500 active:scale-95 transition shadow-2xs"
+                    className="group flex min-h-28 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md active:scale-[0.98]"
                   >
-                    <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-1.5 font-bold">
-                      🛒
+                    <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700 transition group-hover:bg-blue-100">
+                      <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M3 4h2l2.2 10.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 8H6M10 20h.01M18 20h.01" />
+                      </svg>
                     </div>
                     <span className="text-xs font-semibold text-slate-800">বাজার খরচ</span>
                     <span className="text-[10px] text-slate-400">Add Bazaar</span>
@@ -368,10 +377,12 @@ export default function Home() {
 
                   <button
                     onClick={() => setActiveTab('hisab')}
-                    className="flex flex-col items-center justify-center p-3 bg-white rounded-xl border border-slate-200 hover:border-violet-500 active:scale-95 transition shadow-2xs"
+                    className="group flex min-h-28 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md active:scale-[0.98]"
                   >
-                    <div className="w-10 h-10 rounded-full bg-violet-50 text-violet-600 flex items-center justify-center mb-1.5 font-bold">
-                      💳
+                    <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700 transition group-hover:bg-violet-100">
+                      <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 7h16v12H4zM4 10h16M8 15h3" />
+                      </svg>
                     </div>
                     <span className="text-xs font-semibold text-slate-800">জমা দিন</span>
                     <span className="text-[10px] text-slate-400">Deposit</span>

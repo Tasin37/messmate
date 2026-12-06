@@ -4,18 +4,18 @@
    CSS VARIABLES – light defaults
    ════════════════════════════════════════ */
 :root {
-  --bg-page:   #f8fafc;
+  --bg-page:   #f4f8f6;
   --bg-card:   #ffffff;
-  --bg-muted:  #f1f5f9;
-  --bg-muted2: #e2e8f0;
-  --fg-900:    #0f172a;
-  --fg-800:    #1e293b;
-  --fg-700:    #334155;
-  --fg-600:    #475569;
+  --bg-muted:  #f0f5f2;
+  --bg-muted2: #e3ebe6;
+  --fg-900:    #13231b;
+  --fg-800:   #24352b;
+  --fg-700:   #3f5346;
+  --fg-600:   #5d7163;
   --fg-500:    #64748b;
   --fg-400:    #94a3b8;
-  --border:    #e2e8f0;
-  --border-sm: #f1f5f9;
+  --border:    #dfe8e2;
+  --border-sm: #edf2ee;
 }
 
 /* ════════════════════════════════════════
@@ -42,8 +42,72 @@ html.dark {
 body {
   background-color: var(--bg-page);
   color: var(--fg-800);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Noto Sans Bengali", "Nirmala UI", Arial, sans-serif;
+  line-height: 1.5;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+::selection {
+  background: #bbf7d0;
+  color: #14532d;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgb(16 185 129 / 35%);
+  outline-offset: 2px;
+}
+
+main .bg-white.rounded-xl,
+main .bg-white.rounded-2xl {
+  border-color: var(--border);
+  box-shadow: 0 1px 2px rgb(20 45 30 / 4%), 0 8px 24px rgb(20 45 30 / 3%);
+}
+
+main button {
+  transition-duration: 160ms;
+}
+
+main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+main select,
+main textarea {
+  min-height: 2.5rem;
+  border-color: var(--border);
+  border-radius: 0.75rem;
+  background-color: var(--bg-card);
+  color: var(--fg-900);
+}
+
+main input::placeholder,
+main textarea::placeholder {
+  color: var(--fg-400);
+}
+
+html.dark main .bg-white.rounded-xl,
+html.dark main .bg-white.rounded-2xl {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%), 0 8px 24px rgb(0 0 0 / 12%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* ════════════════════════════════════════
